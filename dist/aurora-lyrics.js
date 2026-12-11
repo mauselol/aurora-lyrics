@@ -1274,6 +1274,17 @@ function toLRC(lyrics, header = {}) {
 	return out.join("\n");
 }
 
+/** Safe download filename for a track's lyrics: "Artist - Title.lrc". */
+function lrcFileName(artist, title) {
+	const clean = (s) =>
+		String(s ?? "")
+			.replace(/[\\/:*?"<>|]/g, "")
+			.replace(/\s+/g, " ")
+			.trim();
+	const name = [clean(artist), clean(title)].filter(Boolean).join(" - ");
+	return name ? `${name}.lrc` : "lyrics.lrc";
+}
+
 /** True when a Lyrics object has something displayable. */
 function hasContent(lyrics) {
 	return !!lyrics && Array.isArray(lyrics.lines) && lyrics.lines.some((l) => !l.gap && l.text);
@@ -5908,6 +5919,26 @@ function createPanel(ctx) {
 					},
 				},
 				"Start from current",
+			),
+			h(
+				"button",
+				{
+					class: "aur-btn aur-btn-ghost",
+					title: "Download the currently shown lyrics as an .lrc file",
+					onclick: () => {
+						const info = ctx.getLyricsInfo();
+						if (!info.lrc) return ctx.toast("No lyrics loaded to download");
+						const track = ctx.getTrack?.() || {};
+						const blob = new Blob([info.lrc], { type: "text/plain;charset=utf-8" });
+						const url = URL.createObjectURL(blob);
+						const a = document.createElement("a");
+						a.href = url;
+						a.download = lrcFileName(track.artist, track.title);
+						a.click();
+						setTimeout(() => URL.revokeObjectURL(url), 1000);
+					},
+				},
+				"Download .lrc",
 			),
 		),
 		h(

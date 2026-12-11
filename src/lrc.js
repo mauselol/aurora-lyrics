@@ -376,6 +376,17 @@ export function toLRC(lyrics, header = {}) {
 	return out.join("\n");
 }
 
+/** Safe download filename for a track's lyrics: "Artist - Title.lrc". */
+export function lrcFileName(artist, title) {
+	const clean = (s) =>
+		String(s ?? "")
+			.replace(/[\\/:*?"<>|]/g, "")
+			.replace(/\s+/g, " ")
+			.trim();
+	const name = [clean(artist), clean(title)].filter(Boolean).join(" - ");
+	return name ? `${name}.lrc` : "lyrics.lrc";
+}
+
 /** True when a Lyrics object has something displayable. */
 export function hasContent(lyrics) {
 	return !!lyrics && Array.isArray(lyrics.lines) && lyrics.lines.some((l) => !l.gap && l.text);

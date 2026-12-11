@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseLRC, parsePlain, parseLyricsText, findLineIndex, toLRC, looksSynced, hasContent } from "../src/lrc.js";
+import { parseLRC, parsePlain, parseLyricsText, findLineIndex, toLRC, looksSynced, hasContent, lrcFileName } from "../src/lrc.js";
 
 test("standard LRC: timestamps in all common precisions", () => {
 	const l = parseLRC("[00:01.5]a\n[00:02.25]b\n[00:03.125]c\n[00:04]d\n[00:05:50]e");
@@ -133,4 +133,10 @@ test("toLRC round-trips synced + word lyrics", () => {
 test("toLRC formats minute boundaries correctly", () => {
 	const out = toLRC({ synced: true, lines: [{ time: 59999, text: "x", words: null }] });
 	assert.equal(out, "[01:00.00]x");
+});
+
+test("lrcFileName builds a safe Artist - Title.lrc name", () => {
+	assert.equal(lrcFileName("AC/DC", 'Back\\In "Black"'), "ACDC - BackIn Black.lrc");
+	assert.equal(lrcFileName("", "Only Title"), "Only Title.lrc");
+	assert.equal(lrcFileName(null, null), "lyrics.lrc");
 });

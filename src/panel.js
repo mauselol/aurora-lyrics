@@ -5,6 +5,7 @@
 
 import { h } from "./util.js";
 import { fmtDuration } from "./stats.js";
+import { lrcFileName } from "./lrc.js";
 import { SCHEMA, FONTS, PROVIDER_INFO, THEMES, DEFAULTS, settings } from "./settings.js";
 import { ICONS, STYLE_ART, ARROWS } from "./icons.js";
 import { saveBackground, removeBackground } from "./media.js";
@@ -436,6 +437,26 @@ export function createPanel(ctx) {
 					},
 				},
 				"Start from current",
+			),
+			h(
+				"button",
+				{
+					class: "aur-btn aur-btn-ghost",
+					title: "Download the currently shown lyrics as an .lrc file",
+					onclick: () => {
+						const info = ctx.getLyricsInfo();
+						if (!info.lrc) return ctx.toast("No lyrics loaded to download");
+						const track = ctx.getTrack?.() || {};
+						const blob = new Blob([info.lrc], { type: "text/plain;charset=utf-8" });
+						const url = URL.createObjectURL(blob);
+						const a = document.createElement("a");
+						a.href = url;
+						a.download = lrcFileName(track.artist, track.title);
+						a.click();
+						setTimeout(() => URL.revokeObjectURL(url), 1000);
+					},
+				},
+				"Download .lrc",
 			),
 		),
 		h(
