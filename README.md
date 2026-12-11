@@ -63,6 +63,7 @@ Press **Esc** to close.
 | **Shift+←** / **Shift+→** | Previous / next track |
 | **M** | Mute / unmute |
 | **L** | Loop the current lyric line on / off |
+| **Ctrl+F** | Find in lyrics (Enter jumps between matches) |
 
 With the mouse:
 

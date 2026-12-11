@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseLRC, parsePlain, parseLyricsText, findLineIndex, toLRC, looksSynced, hasContent, lrcFileName, loopSeekTarget } from "../src/lrc.js";
+import { parseLRC, parsePlain, parseLyricsText, findLineIndex, toLRC, looksSynced, hasContent, lrcFileName, loopSeekTarget, linePlainText, findLineMatches } from "../src/lrc.js";
 
 test("standard LRC: timestamps in all common precisions", () => {
 	const l = parseLRC("[00:01.5]a\n[00:02.25]b\n[00:03.125]c\n[00:04]d\n[00:05:50]e");
@@ -155,4 +155,19 @@ test("loopSeekTarget fires only at a non-gap line's end, returning its start", (
 	assert.equal(loopSeekTarget(lines, 3970, 4000), 3000);
 	assert.equal(loopSeekTarget([{ time: 1000, text: "x" }], 500, 2000), null);
 	assert.equal(loopSeekTarget(null, 500, 2000), null);
+});
+
+test("findLineMatches finds case-insensitive matches in text and word lines", () => {
+	const lines = [
+		{ time: 0, text: "Hello World" },
+		{ time: 1000, words: [{ text: "say " }, { text: "hello" }, { text: " again" }] },
+		{ time: 2000, gap: true, text: "" },
+		{ time: 3000, text: "goodbye" },
+	];
+	assert.equal(linePlainText(lines[1]), "say hello again");
+	assert.equal(linePlainText(lines[2]), "");
+	assert.deepEqual(findLineMatches(lines, "HELLO"), [0, 1]);
+	assert.deepEqual(findLineMatches(lines, "bye"), [3]);
+	assert.deepEqual(findLineMatches(lines, "  "), []);
+	assert.deepEqual(findLineMatches(lines, "zzz"), []);
 });

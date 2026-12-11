@@ -364,6 +364,25 @@ export function loopSeekTarget(lines, pos, duration) {
 	return line.time;
 }
 
+/** Plain text of a lyric line (its text, or its words joined), "" for gaps/empty. */
+export function linePlainText(line) {
+	if (!line || line.gap) return "";
+	if (typeof line.text === "string" && line.text) return line.text;
+	const words = line.words || (Array.isArray(line.text) ? line.text : []);
+	return words.map((w) => (typeof w === "string" ? w : w?.text || w?.word || "")).join("");
+}
+
+/** Indices of lines whose plain text contains the query (case-insensitive). */
+export function findLineMatches(lines, query) {
+	const q = String(query ?? "").trim().toLowerCase();
+	if (!q || !Array.isArray(lines)) return [];
+	const out = [];
+	lines.forEach((l, i) => {
+		if (linePlainText(l).toLowerCase().includes(q)) out.push(i);
+	});
+	return out;
+}
+
 function lrcTime(ms) {
 	const cs = Math.round(Math.max(0, ms) / 10);
 	const m = Math.floor(cs / 6000);

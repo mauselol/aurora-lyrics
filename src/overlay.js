@@ -6,7 +6,7 @@ import { settings, effectiveOffset, nudgeTrackOffset, clearTrackOffset, FONTS, P
 import { getCurrentTrack, getNextTrack, describeQueueItem, playQueueItem, moveQueueItem, clearPlayQueue, openUri, getPosition, getDuration, isPlaying, seek, playerCommand, playerState, setVolume, stepVolume, getPlaybackSpeed, nextPlaybackSpeed, setPlaybackSpeed } from "./player.js";
 import { resolveLyrics, lyricsQuality, SOURCE_LABELS } from "./providers.js";
 import { lyricsCache, localLyrics } from "./cache.js";
-import { toLRC, estimateWords, loopSeekTarget } from "./lrc.js";
+import { toLRC, estimateWords, loopSeekTarget, findLineMatches } from "./lrc.js";
 import { translateLyrics, resolveTarget } from "./translate.js";
 import { LyricsView } from "./view.js";
 import { createPanel, ensureFont } from "./panel.js";
@@ -71,6 +71,9 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 		report: {}, // per-provider outcome of the last search
 		playing: null,
 		speed: 1,
+		findQuery: "",
+		findMatches: [],
+		findCursor: -1,
 		progressP: -1,
 		progressSec: -1,
 		scrubbing: false,
@@ -349,6 +352,35 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 		const tabsPop = h("div", { class: "aur-tabs-pop", role: "dialog", "aria-label": "Guitar tabs", hidden: true });
 		const queuePop = h("div", { class: "aur-tabs-pop aur-queue-pop", role: "dialog", "aria-label": "Queue", hidden: true });
 
+		// Find in lyrics (Ctrl+F): small bar under the header; matches highlight in place.
+		const findInput = h("input", { class: "aur-find-input", type: "text", placeholder: "Find in lyrics", "aria-label": "Find in lyrics", autocomplete: "off" });
+		const findCount = h("span", { class: "aur-find-count" }, "");
+		const findBar = h(
+			"div",
+			{ class: "aur-findbar", role: "search", hidden: true },
+			h("span", { class: "aur-find-icon", html: ICONS.search(), "aria-hidden": "true" }),
+			findInput,
+			findCount,
+			h("button", { class: "aur-mini-btn", title: "Previous match (Shift+Enter)", "aria-label": "Previous match", html: ICONS.prev(), onclick: () => jumpFind(-1) }),
+			h("button", { class: "aur-mini-btn", title: "Next match (Enter)", "aria-label": "Next match", html: ICONS.next(), onclick: () => jumpFind(1) }),
+			h("button", { class: "aur-mini-btn", title: "Close find (Esc)", "aria-label": "Close find", html: ICONS.close(), onclick: () => closeFind() }),
+		);
+		findInput.addEventListener("input", () => {
+			state.findQuery = findInput.value;
+			refreshFind();
+		});
+		findInput.addEventListener("keydown", (e) => {
+			if (e.key === "Enter") {
+				e.preventDefault();
+				e.stopPropagation();
+				jumpFind(e.shiftKey ? -1 : 1);
+			} else if (e.key === "Escape") {
+				e.preventDefault();
+				e.stopPropagation();
+				closeFind();
+			}
+		});
+
 		// Queue peek: the next track, shown near the end of the current one. Click to skip to it.
 		const upArt = h("img", { class: "aur-upnext-art", alt: "", decoding: "async" });
 		const upTitle = h("div", { class: "aur-upnext-title" });
@@ -489,7 +521,8 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 
 		document.body.append(root);
 		if (globalThis.AURORA_LYRICS_DEBUG) globalThis.__aurSettings = settings; // the preview page sets this, to switch themes from the console
-		ui = { lens, trBtn, root, bgStack, cover, title, artist, artA, artB, artHint, sideTitle, sideArtist, sideAlbum, activeArt: artA, stage, dock, bar, miniProgress, elapsed, remaining, playBtn, shuffleBtn, repeatBtn, loopBtn, speedBtn, heartBtn, muteBtn, vol, source, offsetOut, fsBtn, toastEl, tabsPop, tabsBtn, queuePop, queueBtn, bgCustom: bg.querySelector(".aur-bg-custom"), fx: bg.querySelector(".aur-fx"), sc: bg.querySelector(".aur-fx-sc"), bg, panel, share, view, upNext, upArt, upTitle, upArtist, upWhen };
+		ui = { lens, trBtn, root, bgStack, cover, title, artist, artA, artB, artHint, sideTitle, sideArtist, sideAlbum, activeArt: artA, stage, dock, bar, miniProgress, elapsed, remaining, playBtn, shuffleBtn, repeatBtn, loopBtn, speedBtn, heartBtn, muteBtn, vol, source, offsetOut, fsBtn, toastEl, tabsPop, tabsBtn, queuePop, queueBtn, bgCustom: bg.querySelector(".aur-bg-custom"), fx: bg.querySelector(".aur-fx"), sc: bg.querySelector(".aur-fx-sc"), bg, panel, share, view, upNext, upArt, upTitle, upArtist, upWhen, findBar, findInput, findCount };
+		root.append(findBar);
 		applySettings("*", null, settings.all());
 	}
 
@@ -1562,6 +1595,67 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 		);
 	}
 
+	// ---------------------------------------------------------------------------
+	// Find in lyrics (Ctrl+F): highlight matches in place; Enter jumps to the
+	// next/previous match (seek for synced lines, scroll for unsynced).
+	// ---------------------------------------------------------------------------
+	function refreshFind() {
+		const lines = state.lyrics?.lines || [];
+		state.findMatches = findLineMatches(lines, state.findQuery);
+		state.findCursor = -1;
+		const els = ui?.view?.lineEls || [];
+		els.forEach((el, i) => {
+			el.classList.toggle("is-find", state.findMatches.includes(i));
+			el.classList.remove("is-find-active");
+		});
+		ui.findCount.textContent = !state.findQuery.trim() ? "" : state.findMatches.length ? `0/${state.findMatches.length}` : "No matches";
+	}
+
+	function jumpFind(dir) {
+		if (!ui || ui.findBar.hidden) return;
+		if (!state.findMatches.length) refreshFind();
+		const n = state.findMatches.length;
+		if (!n) return;
+		state.findCursor = state.findCursor < 0 ? (dir > 0 ? 0 : n - 1) : (((state.findCursor + dir) % n) + n) % n;
+		const idx = state.findMatches[state.findCursor];
+		const els = ui.view?.lineEls || [];
+		els.forEach((el) => el.classList.remove("is-find-active"));
+		els[idx]?.classList.add("is-find-active");
+		ui.findCount.textContent = `${state.findCursor + 1}/${n}`;
+		const line = state.lyrics?.lines?.[idx];
+		if (line?.time != null) {
+			seek(line.time - effectiveOffset(state.track?.uri) + 20);
+			setTimeout(kick, 60);
+		} else {
+			els[idx]?.scrollIntoView({ block: "center", behavior: "smooth" });
+		}
+		wake();
+	}
+
+	function closeFind() {
+		if (!ui || ui.findBar.hidden) return;
+		ui.findBar.hidden = true;
+		(ui.view?.lineEls || []).forEach((el) => el.classList.remove("is-find", "is-find-active"));
+		state.findMatches = [];
+		state.findCursor = -1;
+		ui.findInput.blur();
+		wake();
+	}
+
+	function toggleFind() {
+		if (!ui) return;
+		if (ui.findBar.hidden) {
+			ui.findBar.hidden = false;
+			state.findQuery = ui.findInput.value;
+			refreshFind();
+			ui.findInput.focus();
+			ui.findInput.select();
+		} else {
+			closeFind();
+		}
+		wake();
+	}
+
 	/** Share sheet; `lineIdx` preselects that line (right-click on a line). */
 	function openShare(lineIdx) {
 		if (!ui) return;
@@ -1598,12 +1692,19 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 			if (e.key === "Escape") {
 				e.preventDefault();
 				e.stopPropagation();
-				if (!ui.tabsPop.hidden) closeTabs();
+				if (!ui.findBar.hidden) closeFind();
+				else if (!ui.tabsPop.hidden) closeTabs();
 				else if (!ui.queuePop.hidden) closeQueue();
 				else if (ui.share.isOpen()) ui.share.close();
 				else if (ui.panel.isOpen()) ui.panel.close();
 				else if (ui.view.browsing) ui.view.stopBrowsing();
 				else close();
+				return;
+			}
+			if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === "f" || e.key === "F") && !ui.share.isOpen()) {
+				e.preventDefault();
+				e.stopPropagation();
+				toggleFind();
 				return;
 			}
 			if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey || ui.share.isOpen()) return;
