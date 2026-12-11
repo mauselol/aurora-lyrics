@@ -11,7 +11,7 @@ individually. Checkboxes flip as items land.
 - [x] 3. Mouse-wheel volume over the dock volume control
 - [x] 4. Queue extras: Clear queue, per-row Play next, Recently played tab
 - [x] 5. Download current lyrics as .lrc
-- [ ] 6. Loop current lyric line (toggle, key `L`)
+- [x] 6. Loop current lyric line (toggle, key `L`)
 
 ## Phase 2 — medium
 

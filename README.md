@@ -62,6 +62,7 @@ Press **Esc** to close.
 | **↑** / **↓** | Volume up / down |
 | **Shift+←** / **Shift+→** | Previous / next track |
 | **M** | Mute / unmute |
+| **L** | Loop the current lyric line on / off |
 
 With the mouse:
 

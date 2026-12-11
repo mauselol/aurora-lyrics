@@ -6,7 +6,7 @@ import { settings, effectiveOffset, nudgeTrackOffset, clearTrackOffset, FONTS, P
 import { getCurrentTrack, getNextTrack, describeQueueItem, playQueueItem, moveQueueItem, clearPlayQueue, openUri, getPosition, getDuration, isPlaying, seek, playerCommand, playerState, setVolume, stepVolume } from "./player.js";
 import { resolveLyrics, lyricsQuality, SOURCE_LABELS } from "./providers.js";
 import { lyricsCache, localLyrics } from "./cache.js";
-import { toLRC, estimateWords } from "./lrc.js";
+import { toLRC, estimateWords, loopSeekTarget } from "./lrc.js";
 import { translateLyrics, resolveTarget } from "./translate.js";
 import { LyricsView } from "./view.js";
 import { createPanel, ensureFont } from "./panel.js";
@@ -170,6 +170,16 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 		);
 		const shuffleBtn = iconBtn("Shuffle", ICONS.shuffle(), act(() => playerCommand("toggleShuffle")), "aur-icon-btn aur-toggle");
 		const repeatBtn = iconBtn("Repeat", ICONS.repeat(), act(() => playerCommand("toggleRepeat")), "aur-icon-btn aur-toggle");
+		const loopBtn = iconBtn(
+			"Loop current line (L)",
+			ICONS.loopLine(),
+			act(() => {
+				const on = !settings.get("loopLine");
+				settings.set("loopLine", on);
+				toast(on ? "Looping current line" : "Line loop off");
+			}),
+			"aur-icon-btn aur-toggle",
+		);
 		const transport = h(
 			"div",
 			{ class: "aur-transport" },
@@ -178,6 +188,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 			playBtn,
 			iconBtn("Next", ICONS.next(), act(() => playerCommand("next")), "aur-icon-btn aur-skip"),
 			repeatBtn,
+			loopBtn,
 		);
 
 		// Lyrics info: source chip (opens the source picker) + timing offset.
@@ -459,7 +470,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 
 		document.body.append(root);
 		if (globalThis.AURORA_LYRICS_DEBUG) globalThis.__aurSettings = settings; // the preview page sets this, to switch themes from the console
-		ui = { lens, trBtn, root, bgStack, cover, title, artist, artA, artB, artHint, sideTitle, sideArtist, sideAlbum, activeArt: artA, stage, dock, bar, miniProgress, elapsed, remaining, playBtn, shuffleBtn, repeatBtn, heartBtn, muteBtn, vol, source, offsetOut, fsBtn, toastEl, tabsPop, tabsBtn, queuePop, queueBtn, bgCustom: bg.querySelector(".aur-bg-custom"), fx: bg.querySelector(".aur-fx"), sc: bg.querySelector(".aur-fx-sc"), bg, panel, share, view, upNext, upArt, upTitle, upArtist, upWhen };
+		ui = { lens, trBtn, root, bgStack, cover, title, artist, artA, artB, artHint, sideTitle, sideArtist, sideAlbum, activeArt: artA, stage, dock, bar, miniProgress, elapsed, remaining, playBtn, shuffleBtn, repeatBtn, loopBtn, heartBtn, muteBtn, vol, source, offsetOut, fsBtn, toastEl, tabsPop, tabsBtn, queuePop, queueBtn, bgCustom: bg.querySelector(".aur-bg-custom"), fx: bg.querySelector(".aur-fx"), sc: bg.querySelector(".aur-fx-sc"), bg, panel, share, view, upNext, upArt, upTitle, upArtist, upWhen };
 		applySettings("*", null, settings.all());
 	}
 
@@ -555,6 +566,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 		if (["beatSync", "ambience", "*"].includes(key)) syncBeats();
 		if (["themeFx", "ambience", "bgAnimate", "reducedMotion", "*"].includes(key)) syncScene();
 		ui.trBtn.classList.toggle("is-on", !!all.translate);
+		ui.loopBtn?.classList.toggle("is-on", !!all.loopLine);
 		if (key === "translate" || key === "translateTo") {
 			state.trNotice = "";
 			applyTranslation(true);
@@ -1206,6 +1218,13 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 		if (!state.open) return;
 		const pos = smoothPosition();
 		ui.view.update(pos + effectiveOffset(state.track?.uri), state.track?.duration || getDuration());
+		if (settings.get("loopLine") && state.lyrics?.synced && isPlaying()) {
+			const target = loopSeekTarget(state.lyrics.lines, pos + effectiveOffset(state.track?.uri), state.track?.duration || getDuration());
+			if (target != null && performance.now() - (state.loopSeekAt || 0) > 600) {
+				state.loopSeekAt = performance.now();
+				seek(target - effectiveOffset(state.track?.uri) + 20);
+			}
+		}
 		updateBeats(pos);
 		statsTick();
 		renderProgress();
@@ -1584,6 +1603,11 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 			else if (e.key === "s" || e.key === "S") openShare();
 			else if ((e.key === "g" || e.key === "G") && settings.get("tabsButton")) toggleTabs();
 			else if (e.key === "q" || e.key === "Q") toggleQueue();
+			else if (e.key === "l" || e.key === "L") {
+				const on = !settings.get("loopLine");
+				settings.set("loopLine", on);
+				toast(on ? "Looping current line" : "Line loop off");
+			}
 			else return;
 			e.preventDefault();
 			e.stopPropagation();

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseLRC, parsePlain, parseLyricsText, findLineIndex, toLRC, looksSynced, hasContent, lrcFileName } from "../src/lrc.js";
+import { parseLRC, parsePlain, parseLyricsText, findLineIndex, toLRC, looksSynced, hasContent, lrcFileName, loopSeekTarget } from "../src/lrc.js";
 
 test("standard LRC: timestamps in all common precisions", () => {
 	const l = parseLRC("[00:01.5]a\n[00:02.25]b\n[00:03.125]c\n[00:04]d\n[00:05:50]e");
@@ -139,4 +139,20 @@ test("lrcFileName builds a safe Artist - Title.lrc name", () => {
 	assert.equal(lrcFileName("AC/DC", 'Back\\In "Black"'), "ACDC - BackIn Black.lrc");
 	assert.equal(lrcFileName("", "Only Title"), "Only Title.lrc");
 	assert.equal(lrcFileName(null, null), "lyrics.lrc");
+});
+
+test("loopSeekTarget fires only at a non-gap line's end, returning its start", () => {
+	const lines = [
+		{ time: 0, text: "a" },
+		{ time: 1000, text: "b" },
+		{ time: 2000, gap: true, text: "" },
+		{ time: 3000, text: "c" },
+	];
+	assert.equal(loopSeekTarget(lines, 500, 4000), null);
+	assert.equal(loopSeekTarget(lines, 990, 4000), 0);
+	assert.equal(loopSeekTarget(lines, 2500, 4000), 1000);
+	assert.equal(loopSeekTarget(lines, 3500, 4000), null);
+	assert.equal(loopSeekTarget(lines, 3970, 4000), 3000);
+	assert.equal(loopSeekTarget([{ time: 1000, text: "x" }], 500, 2000), null);
+	assert.equal(loopSeekTarget(null, 500, 2000), null);
 });

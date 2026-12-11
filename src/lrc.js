@@ -347,6 +347,23 @@ export function findLineIndex(lines, pos) {
 	return ans;
 }
 
+/**
+ * For line looping: when the effective position has reached the end of the
+ * current (non-gap) line, returns that line's start time (lyrics timeline);
+ * otherwise null.
+ */
+export function loopSeekTarget(lines, pos, duration) {
+	if (!Array.isArray(lines) || !lines.length) return null;
+	let idx = findLineIndex(lines, pos);
+	while (idx > 0 && lines[idx]?.gap) idx--;
+	const line = lines[idx];
+	if (!line || line.gap || line.time == null) return null;
+	const next = lines.slice(idx + 1).find((l) => l.time != null);
+	const end = next?.time ?? duration;
+	if (end == null || pos < end - 40) return null;
+	return line.time;
+}
+
 function lrcTime(ms) {
 	const cs = Math.round(Math.max(0, ms) / 10);
 	const m = Math.floor(cs / 6000);

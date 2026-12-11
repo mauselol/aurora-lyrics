@@ -687,6 +687,7 @@ const SCHEMA = [
 	{ key: "showTransport", section: "Interface", label: "Playback controls & progress", type: "toggle", default: true },
 	{ key: "tabsButton", section: "Interface", label: "Guitar tabs button (Songsterr)", type: "toggle", default: true },
 	{ key: "queuePeek", section: "Interface", label: "Show the next track near the end of a song", type: "toggle", default: true },
+	{ key: "loopLine", section: "Interface", label: "Loop the current lyric line (L)", type: "toggle", default: false },
 	{ key: "miniStyle", section: "Interface", label: "Mini lyrics style", type: "select", ui: "segmented", options: [["glass", "Glass"], ["compact", "Compact"], ["bar", "Bar"], ["bare", "Floating"], ["neon", "Neon"]], default: "glass" },
 	{ key: "miniNext", section: "Interface", label: "Mini lyrics: show the next line", type: "toggle", default: true },
 	{ key: "miniLyrics", section: "Interface", label: "Mini lyrics over Spotify while fullscreen is closed (Alt+M)", type: "toggle", default: false },
@@ -1243,6 +1244,23 @@ function findLineIndex(lines, pos) {
 		} else hi = mid - 1;
 	}
 	return ans;
+}
+
+/**
+ * For line looping: when the effective position has reached the end of the
+ * current (non-gap) line, returns that line's start time (lyrics timeline);
+ * otherwise null.
+ */
+function loopSeekTarget(lines, pos, duration) {
+	if (!Array.isArray(lines) || !lines.length) return null;
+	let idx = findLineIndex(lines, pos);
+	while (idx > 0 && lines[idx]?.gap) idx--;
+	const line = lines[idx];
+	if (!line || line.gap || line.time == null) return null;
+	const next = lines.slice(idx + 1).find((l) => l.time != null);
+	const end = next?.time ?? duration;
+	if (end == null || pos < end - 40) return null;
+	return line.time;
 }
 
 function lrcTime(ms) {
@@ -4660,6 +4678,7 @@ const ICONS = {
 	shuffle: () => svg('<path d="M16 4h4v4"/><path d="M4 18h3.5a4 4 0 0 0 3.3-1.7l2.4-3.6a4 4 0 0 1 3.3-1.7H20"/><path d="M16 20h4v-4"/><path d="M4 6h3.5a4 4 0 0 1 3.3 1.7l.7 1"/><path d="M13.7 15.3l.7 1A4 4 0 0 0 17.7 18H20"/><path d="M20 4l-3 3M20 20l-3-3"/>', 19),
 	repeat: () => svg('<path d="M17 3l3 3-3 3"/><path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H20"/><path d="M7 21l-3-3 3-3"/><path d="M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H4"/>', 19),
 	repeatOne: () => svg('<path d="M17 3l3 3-3 3"/><path d="M4 11V9.5A3.5 3.5 0 0 1 7.5 6H20"/><path d="M7 21l-3-3 3-3"/><path d="M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H4"/><path d="M11.5 10.5l1.5-1v5" stroke-width="1.7"/>', 19),
+	loopLine: () => svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', 19),
 	heart: () => svg('<path d="M12 20s-7.5-4.6-9.2-9.3C1.7 7.6 3.8 4.5 7 4.5c2 0 3.3 1.1 5 3 1.7-1.9 3-3 5-3 3.2 0 5.3 3.1 4.2 6.2C19.5 15.4 12 20 12 20z"/>', 19),
 	heartFill: () => filled('<path d="M12 20s-7.5-4.6-9.2-9.3C1.7 7.6 3.8 4.5 7 4.5c2 0 3.3 1.1 5 3 1.7-1.9 3-3 5-3 3.2 0 5.3 3.1 4.2 6.2C19.5 15.4 12 20 12 20z"/>', 19),
 	volHigh: () => svg('<path d="M4 9.5h3l4.5-4v13L7 14.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.5a7.5 7.5 0 0 1 0 11"/>', 19),
@@ -7430,6 +7449,16 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 		);
 		const shuffleBtn = iconBtn("Shuffle", ICONS.shuffle(), act(() => playerCommand("toggleShuffle")), "aur-icon-btn aur-toggle");
 		const repeatBtn = iconBtn("Repeat", ICONS.repeat(), act(() => playerCommand("toggleRepeat")), "aur-icon-btn aur-toggle");
+		const loopBtn = iconBtn(
+			"Loop current line (L)",
+			ICONS.loopLine(),
+			act(() => {
+				const on = !settings.get("loopLine");
+				settings.set("loopLine", on);
+				toast(on ? "Looping current line" : "Line loop off");
+			}),
+			"aur-icon-btn aur-toggle",
+		);
 		const transport = h(
 			"div",
 			{ class: "aur-transport" },
@@ -7438,6 +7467,7 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 			playBtn,
 			iconBtn("Next", ICONS.next(), act(() => playerCommand("next")), "aur-icon-btn aur-skip"),
 			repeatBtn,
+			loopBtn,
 		);
 
 		// Lyrics info: source chip (opens the source picker) + timing offset.
@@ -7719,7 +7749,7 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 
 		document.body.append(root);
 		if (globalThis.AURORA_LYRICS_DEBUG) globalThis.__aurSettings = settings; // the preview page sets this, to switch themes from the console
-		ui = { lens, trBtn, root, bgStack, cover, title, artist, artA, artB, artHint, sideTitle, sideArtist, sideAlbum, activeArt: artA, stage, dock, bar, miniProgress, elapsed, remaining, playBtn, shuffleBtn, repeatBtn, heartBtn, muteBtn, vol, source, offsetOut, fsBtn, toastEl, tabsPop, tabsBtn, queuePop, queueBtn, bgCustom: bg.querySelector(".aur-bg-custom"), fx: bg.querySelector(".aur-fx"), sc: bg.querySelector(".aur-fx-sc"), bg, panel, share, view, upNext, upArt, upTitle, upArtist, upWhen };
+		ui = { lens, trBtn, root, bgStack, cover, title, artist, artA, artB, artHint, sideTitle, sideArtist, sideAlbum, activeArt: artA, stage, dock, bar, miniProgress, elapsed, remaining, playBtn, shuffleBtn, repeatBtn, loopBtn, heartBtn, muteBtn, vol, source, offsetOut, fsBtn, toastEl, tabsPop, tabsBtn, queuePop, queueBtn, bgCustom: bg.querySelector(".aur-bg-custom"), fx: bg.querySelector(".aur-fx"), sc: bg.querySelector(".aur-fx-sc"), bg, panel, share, view, upNext, upArt, upTitle, upArtist, upWhen };
 		applySettings("*", null, settings.all());
 	}
 
@@ -7815,6 +7845,7 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 		if (["beatSync", "ambience", "*"].includes(key)) syncBeats();
 		if (["themeFx", "ambience", "bgAnimate", "reducedMotion", "*"].includes(key)) syncScene();
 		ui.trBtn.classList.toggle("is-on", !!all.translate);
+		ui.loopBtn?.classList.toggle("is-on", !!all.loopLine);
 		if (key === "translate" || key === "translateTo") {
 			state.trNotice = "";
 			applyTranslation(true);
@@ -8466,6 +8497,13 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 		if (!state.open) return;
 		const pos = smoothPosition();
 		ui.view.update(pos + effectiveOffset(state.track?.uri), state.track?.duration || getDuration());
+		if (settings.get("loopLine") && state.lyrics?.synced && isPlaying()) {
+			const target = loopSeekTarget(state.lyrics.lines, pos + effectiveOffset(state.track?.uri), state.track?.duration || getDuration());
+			if (target != null && performance.now() - (state.loopSeekAt || 0) > 600) {
+				state.loopSeekAt = performance.now();
+				seek(target - effectiveOffset(state.track?.uri) + 20);
+			}
+		}
 		updateBeats(pos);
 		statsTick();
 		renderProgress();
@@ -8844,6 +8882,11 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 			else if (e.key === "s" || e.key === "S") openShare();
 			else if ((e.key === "g" || e.key === "G") && settings.get("tabsButton")) toggleTabs();
 			else if (e.key === "q" || e.key === "Q") toggleQueue();
+			else if (e.key === "l" || e.key === "L") {
+				const on = !settings.get("loopLine");
+				settings.set("loopLine", on);
+				toast(on ? "Looping current line" : "Line loop off");
+			}
 			else return;
 			e.preventDefault();
 			e.stopPropagation();
