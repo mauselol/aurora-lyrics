@@ -3,7 +3,7 @@
 
 import { h, clamp, nextFrame, setText, EXT_ID, albumColors } from "./util.js";
 import { settings, effectiveOffset, nudgeTrackOffset, clearTrackOffset, FONTS, PROVIDER_INFO, THEMES } from "./settings.js";
-import { getCurrentTrack, getNextTrack, describeQueueItem, playQueueItem, moveQueueItem, openUri, getPosition, getDuration, isPlaying, seek, playerCommand, playerState, setVolume } from "./player.js";
+import { getCurrentTrack, getNextTrack, describeQueueItem, playQueueItem, moveQueueItem, openUri, getPosition, getDuration, isPlaying, seek, playerCommand, playerState, setVolume, stepVolume } from "./player.js";
 import { resolveLyrics, lyricsQuality, SOURCE_LABELS } from "./providers.js";
 import { lyricsCache, localLyrics } from "./cache.js";
 import { toLRC, estimateWords } from "./lrc.js";
@@ -1484,6 +1484,20 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 			if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey || ui.share.isOpen()) return;
 			if (e.key === "[") nudgeOffset(-100);
 			else if (e.key === "]") nudgeOffset(100);
+			else if (e.key === " " || e.key === "k" || e.key === "K") playerCommand("togglePlay");
+			else if (e.key === "m" || e.key === "M") playerCommand("toggleMute");
+			else if (e.key === "ArrowLeft" && e.shiftKey) playerCommand("back");
+			else if (e.key === "ArrowRight" && e.shiftKey) playerCommand("next");
+			else if (e.key === "ArrowLeft") seek(getPosition() - 10000);
+			else if (e.key === "ArrowRight") seek(getPosition() + 10000);
+			else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+				const v = stepVolume(playerState().volume, e.key === "ArrowUp" ? 0.05 : -0.05);
+				setVolume(v);
+				if (ui?.vol) {
+					ui.vol.value = String(v);
+					ui.vol.style.setProperty("--v", String(v));
+				}
+			}
 			else if (e.key === "f" || e.key === "F") toggleFullscreen();
 			else if (e.key === "t" || e.key === "T") settings.set("translate", !settings.get("translate"));
 			else if (e.key === "s" || e.key === "S") openShare();

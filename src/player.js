@@ -214,6 +214,12 @@ export function setVolume(v) {
 	}
 }
 
+/** Next volume level after a keyboard/wheel step, clamped to 0..1 (pure, for transport keys). */
+export function stepVolume(current, delta) {
+	const v = Number(current) + Number(delta);
+	return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+}
+
 /** Call a Player method if it exists (next / back / togglePlay / toggleShuffle / …). */
 export function playerCommand(name) {
 	try {

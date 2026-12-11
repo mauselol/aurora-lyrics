@@ -56,7 +56,12 @@ Press **Esc** to close.
 | **S** | Share lyrics as an image |
 | **G** | Guitar tabs on Songsterr |
 | **F** | Fullscreen |
-| **[** and **]** | Lyrics too early or too late? Nudge them by 0.1 s |
+| **[** and **]** | Lyrics too early or too late? Nudge them by 0.1 s (remembered per song) |
+| **Space** / **K** | Play / pause |
+| **←** / **→** | Seek back / forward 10 s |
+| **↑** / **↓** | Volume up / down |
+| **Shift+←** / **Shift+→** | Previous / next track |
+| **M** | Mute / unmute |
 
 With the mouse:
 

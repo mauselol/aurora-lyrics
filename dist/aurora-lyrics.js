@@ -1968,6 +1968,12 @@ function setVolume(v) {
 	}
 }
 
+/** Next volume level after a keyboard/wheel step, clamped to 0..1 (pure, for transport keys). */
+function stepVolume(current, delta) {
+	const v = Number(current) + Number(delta);
+	return Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0;
+}
+
 /** Call a Player method if it exists (next / back / togglePlay / toggleShuffle / …). */
 function playerCommand(name) {
 	try {
@@ -8689,6 +8695,20 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 			if (isTyping(e.target) || e.ctrlKey || e.metaKey || e.altKey || ui.share.isOpen()) return;
 			if (e.key === "[") nudgeOffset(-100);
 			else if (e.key === "]") nudgeOffset(100);
+			else if (e.key === " " || e.key === "k" || e.key === "K") playerCommand("togglePlay");
+			else if (e.key === "m" || e.key === "M") playerCommand("toggleMute");
+			else if (e.key === "ArrowLeft" && e.shiftKey) playerCommand("back");
+			else if (e.key === "ArrowRight" && e.shiftKey) playerCommand("next");
+			else if (e.key === "ArrowLeft") seek(getPosition() - 10000);
+			else if (e.key === "ArrowRight") seek(getPosition() + 10000);
+			else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+				const v = stepVolume(playerState().volume, e.key === "ArrowUp" ? 0.05 : -0.05);
+				setVolume(v);
+				if (ui?.vol) {
+					ui.vol.value = String(v);
+					ui.vol.style.setProperty("--v", String(v));
+				}
+			}
 			else if (e.key === "f" || e.key === "F") toggleFullscreen();
 			else if (e.key === "t" || e.key === "T") settings.set("translate", !settings.get("translate"));
 			else if (e.key === "s" || e.key === "S") openShare();
