@@ -17,7 +17,7 @@ individually. Checkboxes flip as items land.
 
 - [x] 7. Playback speed button (podcasts/audiobooks, 0.5x–3x)
 - [x] 8. Find in lyrics (Ctrl+F bar, highlight + jump between matches)
-- [ ] 9. Spotify Connect device picker in fullscreen
+- [x] 9. Spotify Connect device picker in fullscreen
 - [ ] 10. Like (heart) button in Now Playing card and mini lyrics
 
 ## Phase 3 — bigger

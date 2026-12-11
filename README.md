@@ -71,6 +71,7 @@ With the mouse:
 - **Scroll** to read ahead; the view returns to the current line on its own.
 - **Scroll on the volume control** (speaker icon/slider in the dock) to change the volume.
 - The **speed button** in the transport cycles playback speed (0.5×–3×) — handy for podcasts and audiobooks.
+- The **devices button** in the dock (speaker icon) lists your Spotify Connect devices and moves playback to the one you click.
 - **Right-click a line** to share it.
 - **Click the artist or album name** to open its page in Spotify.
 - **Click the big cover** to play or pause.

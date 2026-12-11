@@ -2440,6 +2440,9 @@ html.aur-covered body > :not(.aur-root, .aur-float) *::after { animation-play-st
 .aur-tabs-actions { display: flex; gap: 8px; margin-top: 14px; }
 .aur-tabs-actions .aur-btn { flex: 1; justify-content: center; }
 .aur-queue-pop { width: min(340px, calc(100vw - 32px)); }
+.aur-devices-pop { width: min(340px, calc(100vw - 32px)); }
+.aur-device-row { width: 100%; text-align: left; background: none; border: 0; color: inherit; font: inherit; }
+.aur-device-row.is-active { background: rgba(30, 215, 96, 0.12); box-shadow: inset 0 0 0 1px rgba(30, 215, 96, 0.5); }
 .aur-queue-list { display: flex; flex-direction: column; gap: 4px; margin-top: 12px; max-height: min(52vh, 420px); overflow-y: auto; }
 .aur-queue-row { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 4px; border-radius: 10px; }
 .aur-queue-row:hover { background: rgba(255, 255, 255, 0.06); }

@@ -53,6 +53,57 @@ export async function getText(url, { signal, headers, timeout = 9000 } = {}) {
 	return { status: res.status, ok: res.ok, text, headers: res.headers };
 }
 
+async function spotifyPlayerRequest(path, { method = "GET", body = null } = {}) {
+	const url = `https://api.spotify.com/v1/me/player${path}`;
+	const headers = spotifyAuthHeaders();
+	if (headers) {
+		try {
+			const res = await fetchWithTimeout(
+				url,
+				{ method, headers: { ...headers, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined },
+				9000,
+			);
+			if (res.ok) return { ok: true, status: res.status, json: res.status === 204 ? null : await res.json().catch(() => null) };
+		} catch {
+			/* fall through to CosmosAsync */
+		}
+	}
+	const cosmos = globalThis.Spicetify?.CosmosAsync;
+	const fn = cosmos?.[method.toLowerCase()];
+	if (typeof fn !== "function") throw new Error(`no transport for ${method} ${path}`);
+	const json = await fn.call(cosmos, url, body ?? undefined);
+	return { ok: true, status: 200, json };
+}
+
+/** Normalize a Web API devices array to [{ id, name, type, isActive, volume }]. */
+export function normalizeDevices(list) {
+	return (Array.isArray(list) ? list : [])
+		.filter((d) => d?.id)
+		.map((d) => ({ id: d.id, name: d.name || "Unknown device", type: d.type || "", isActive: !!d.is_active, volume: d.volume_percent ?? null }));
+}
+
+/** Spotify Connect devices, or null when they can't be loaded. */
+export async function listDevices() {
+	try {
+		const r = await spotifyPlayerRequest("/devices");
+		return normalizeDevices(r.json?.devices);
+	} catch (e) {
+		console.warn("[aurora-lyrics] listDevices failed", e);
+		return null;
+	}
+}
+
+/** Move playback to a device (and start playing there). */
+export async function transferPlayback(deviceId) {
+	try {
+		await spotifyPlayerRequest("", { method: "PUT", body: { device_ids: [deviceId], play: true } });
+		return true;
+	} catch (e) {
+		console.warn("[aurora-lyrics] transferPlayback failed", e);
+		return false;
+	}
+}
+
 /** Headers for Spotify's own APIs, or null if no access token is available. */
 export function spotifyAuthHeaders() {
 	const S = globalThis.Spicetify;

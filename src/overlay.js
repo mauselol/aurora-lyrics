@@ -5,6 +5,7 @@ import { h, clamp, nextFrame, setText, EXT_ID, albumColors } from "./util.js";
 import { settings, effectiveOffset, nudgeTrackOffset, clearTrackOffset, FONTS, PROVIDER_INFO, THEMES } from "./settings.js";
 import { getCurrentTrack, getNextTrack, describeQueueItem, playQueueItem, moveQueueItem, clearPlayQueue, openUri, getPosition, getDuration, isPlaying, seek, playerCommand, playerState, setVolume, stepVolume, getPlaybackSpeed, nextPlaybackSpeed, setPlaybackSpeed } from "./player.js";
 import { resolveLyrics, lyricsQuality, SOURCE_LABELS } from "./providers.js";
+import { listDevices, transferPlayback } from "./net.js";
 import { lyricsCache, localLyrics } from "./cache.js";
 import { toLRC, estimateWords, loopSeekTarget, findLineMatches } from "./lrc.js";
 import { translateLyrics, resolveTarget } from "./translate.js";
@@ -236,6 +237,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 		// Actions: like, volume, settings, fullscreen, close.
 		const tabsBtn = iconBtn("Guitar tabs on Songsterr (G)", ICONS.pick(), () => toggleTabs(), "aur-icon-btn aur-toggle aur-tabs-btn");
 		const queueBtn = iconBtn("Queue (Q)", ICONS.queue(), () => toggleQueue(), "aur-icon-btn aur-toggle");
+		const devicesBtn = iconBtn("Devices (Spotify Connect)", ICONS.devices(), act(() => toggleDevices()), "aur-icon-btn aur-toggle");
 		const heartBtn = iconBtn("Save to Liked Songs", ICONS.heart(), act(() => playerCommand("toggleHeart")), "aur-icon-btn aur-heart");
 		const muteBtn = iconBtn("Mute", ICONS.volHigh(), act(() => playerCommand("toggleMute")));
 		const vol = h("input", { type: "range", class: "aur-vol", min: "0", max: "1", step: "0.01", "aria-label": "Volume" });
@@ -276,6 +278,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 				h("div", { class: "aur-volume" }, muteBtn, vol),
 				h("span", { class: "aur-sep", "aria-hidden": "true" }),
 				queueBtn,
+				devicesBtn,
 				tabsBtn,
 				iconBtn("Share lyrics as an image (S)", ICONS.share(), () => openShare()),
 				iconBtn("Mini lyrics (Alt+M)", ICONS.mini(), () => (settings.set("miniLyrics", true), close())),
@@ -351,6 +354,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 		// Songsterr tabs: a small card above the control bar with what's available.
 		const tabsPop = h("div", { class: "aur-tabs-pop", role: "dialog", "aria-label": "Guitar tabs", hidden: true });
 		const queuePop = h("div", { class: "aur-tabs-pop aur-queue-pop", role: "dialog", "aria-label": "Queue", hidden: true });
+		const devicesPop = h("div", { class: "aur-tabs-pop aur-devices-pop", role: "dialog", "aria-label": "Devices", hidden: true });
 
 		// Find in lyrics (Ctrl+F): small bar under the header; matches highlight in place.
 		const findInput = h("input", { class: "aur-find-input", type: "text", placeholder: "Find in lyrics", "aria-label": "Find in lyrics", autocomplete: "off" });
@@ -479,6 +483,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 		root.addEventListener("pointerdown", (e) => {
 			if (!tabsPop.hidden && !tabsPop.contains(e.target) && !tabsBtn.contains(e.target)) closeTabs();
 			if (!queuePop.hidden && !queuePop.contains(e.target) && !queueBtn.contains(e.target)) closeQueue();
+			if (!devicesPop.hidden && !devicesPop.contains(e.target) && !devicesBtn.contains(e.target)) closeDevices();
 		});
 
 		// Depth motion: the lyric scene tilts gently towards the pointer (at most one update a frame).
@@ -521,8 +526,8 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 
 		document.body.append(root);
 		if (globalThis.AURORA_LYRICS_DEBUG) globalThis.__aurSettings = settings; // the preview page sets this, to switch themes from the console
-		ui = { lens, trBtn, root, bgStack, cover, title, artist, artA, artB, artHint, sideTitle, sideArtist, sideAlbum, activeArt: artA, stage, dock, bar, miniProgress, elapsed, remaining, playBtn, shuffleBtn, repeatBtn, loopBtn, speedBtn, heartBtn, muteBtn, vol, source, offsetOut, fsBtn, toastEl, tabsPop, tabsBtn, queuePop, queueBtn, bgCustom: bg.querySelector(".aur-bg-custom"), fx: bg.querySelector(".aur-fx"), sc: bg.querySelector(".aur-fx-sc"), bg, panel, share, view, upNext, upArt, upTitle, upArtist, upWhen, findBar, findInput, findCount };
-		root.append(findBar);
+		ui = { lens, trBtn, root, bgStack, cover, title, artist, artA, artB, artHint, sideTitle, sideArtist, sideAlbum, activeArt: artA, stage, dock, bar, miniProgress, elapsed, remaining, playBtn, shuffleBtn, repeatBtn, loopBtn, speedBtn, heartBtn, muteBtn, vol, source, offsetOut, fsBtn, toastEl, tabsPop, tabsBtn, queuePop, queueBtn, bgCustom: bg.querySelector(".aur-bg-custom"), fx: bg.querySelector(".aur-fx"), sc: bg.querySelector(".aur-fx-sc"), bg, panel, share, view, upNext, upArt, upTitle, upArtist, upWhen, findBar, findInput, findCount, devicesPop, devicesBtn };
+		root.append(findBar, devicesPop);
 		applySettings("*", null, settings.all());
 	}
 
@@ -1596,6 +1601,65 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 	}
 
 	// ---------------------------------------------------------------------------
+	// Devices popover (Spotify Connect): move playback to another device.
+	// ---------------------------------------------------------------------------
+	function closeDevices() {
+		if (!ui || ui.devicesPop.hidden) return;
+		ui.devicesPop.classList.remove("is-open");
+		ui.devicesBtn.classList.remove("is-on");
+		setTimeout(() => !ui.devicesPop.classList.contains("is-open") && (ui.devicesPop.hidden = true), 220);
+	}
+
+	function toggleDevices() {
+		if (!ui) return;
+		if (!ui.devicesPop.hidden && ui.devicesPop.classList.contains("is-open")) return closeDevices();
+		ui.devicesPop.hidden = false;
+		void ui.devicesPop.offsetWidth;
+		ui.devicesPop.classList.add("is-open");
+		ui.devicesBtn.classList.add("is-on");
+		renderDevices();
+	}
+
+	async function renderDevices() {
+		const head = h("div", { class: "aur-tabs-head" }, h("span", { class: "aur-tabs-logo", html: ICONS.devices() }), h("div", null, h("div", { class: "aur-tabs-kicker" }, "Playback"), h("div", { class: "aur-tabs-song" }, "Devices")));
+		ui.devicesPop.replaceChildren(head, h("div", { class: "aur-tabs-status" }, "Loading devices…"));
+		const devices = await listDevices();
+		if (ui.devicesPop.hidden) return;
+		if (devices == null) {
+			ui.devicesPop.replaceChildren(head, h("div", { class: "aur-tabs-status" }, "Couldn't load devices"));
+			return;
+		}
+		if (!devices.length) {
+			ui.devicesPop.replaceChildren(head, h("div", { class: "aur-tabs-status" }, "No devices found. Open Spotify on another device first."));
+			return;
+		}
+		const rows = devices.map((d) =>
+			h(
+				"button",
+				{
+					class: `aur-queue-row aur-device-row${d.isActive ? " is-active" : ""}`,
+					title: d.isActive ? "Currently playing here" : `Play on ${d.name}`,
+					onclick: async () => {
+						if (d.isActive) return;
+						if (await transferPlayback(d.id)) {
+							toast(`Playing on ${d.name}`);
+							setTimeout(renderDevices, 500);
+						}
+					},
+				},
+				h("span", { class: "aur-queue-grip", html: ICONS.devices(), "aria-hidden": "true" }),
+				h(
+					"div",
+					{ class: "aur-queue-text" },
+					h("div", { class: "aur-tabs-song" }, d.name),
+					h("div", { class: "aur-queue-artist" }, [d.type, d.volume != null ? `${d.volume}%` : "", d.isActive ? "playing here" : ""].filter(Boolean).join(" · ")),
+				),
+			),
+		);
+		ui.devicesPop.replaceChildren(head, h("div", { class: "aur-queue-list" }, rows));
+	}
+
+	// ---------------------------------------------------------------------------
 	// Find in lyrics (Ctrl+F): highlight matches in place; Enter jumps to the
 	// next/previous match (seek for synced lines, scroll for unsynced).
 	// ---------------------------------------------------------------------------
@@ -1693,6 +1757,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 				e.preventDefault();
 				e.stopPropagation();
 				if (!ui.findBar.hidden) closeFind();
+				else if (!ui.devicesPop.hidden) closeDevices();
 				else if (!ui.tabsPop.hidden) closeTabs();
 				else if (!ui.queuePop.hidden) closeQueue();
 				else if (ui.share.isOpen()) ui.share.close();
