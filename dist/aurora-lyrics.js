@@ -1,4 +1,4 @@
-// Aurora Lyrics v2.7.0 — full-screen animated lyrics for Spicetify
+// Aurora Lyrics v2.8.0 — full-screen animated lyrics for Spicetify
 // Built from src/ by build.mjs — edit the sources, not this file.
 // NAME: Aurora Lyrics
 // AUTHOR: mauselol
@@ -2044,7 +2044,9 @@ async function playQueueItem(raw) {
 		console.warn("[aurora-lyrics] skipTo failed, falling back to playUri", e);
 	}
 	try {
-		await S?.Player?.playUri?.(item.uri);
+		const playUri = S?.Player?.playUri;
+		if (typeof playUri !== "function") return false;
+		await playUri.call(S.Player, item.uri);
 		return true;
 	} catch (e) {
 		console.warn("[aurora-lyrics] playUri failed", e);
@@ -4116,6 +4118,8 @@ async function spotifyPlayerRequest(path, { method = "GET", body = null } = {}) 
 	const fn = cosmos?.[method.toLowerCase()];
 	if (typeof fn !== "function") throw new Error(`no transport for ${method} ${path}`);
 	const json = await fn.call(cosmos, url, body ?? undefined);
+	// The CosmosAsync proxy resolves HTTP errors as { code: 404, ... } instead of throwing.
+	if (json && typeof json.code === "number" && json.code >= 400) throw new Error(`${method} ${path} failed (${json.code})`);
 	return { ok: true, status: 200, json };
 }
 
@@ -7734,9 +7738,10 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 			class: "aur-offset",
 			title: "Lyric offset for this track (+ = earlier). [ / ] nudge it; click to clear this track's offset.",
 			onclick: () => {
-				clearTrackOffset(state.track?.uri || getCurrentTrack()?.uri);
+				const uri = state.track?.uri || getCurrentTrack()?.uri;
+				clearTrackOffset(uri);
 				applySettings("offset", null, settings.all());
-				toast("Track offset cleared");
+				if (uri) toast("Track offset cleared");
 			},
 		});
 		const trBtn = iconBtn("Translate lyrics (T)", ICONS.translate(), () => settings.set("translate", !settings.get("translate")), "aur-icon-btn aur-toggle aur-tr-btn");
@@ -9007,6 +9012,8 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 				const rect = row.getBoundingClientRect();
 				return clientY > rect.top + rect.height / 2;
 			};
+			const art = h("img", { class: "aur-queue-art", alt: "", decoding: "async", src: t.image });
+			art.draggable = false; // the row drags, not the cover image
 			const row = h(
 				"div",
 				{
@@ -9054,7 +9061,7 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 					},
 				},
 				h("span", { class: "aur-queue-grip", html: ICONS.grip(), "aria-hidden": "true" }),
-				h("img", { class: "aur-queue-art", alt: "", decoding: "async", src: t.image }),
+				art,
 				h("div", { class: "aur-queue-text" }, h("div", { class: "aur-tabs-song" }, t.title), h("div", { class: "aur-queue-artist" }, t.artist)),
 				playNext,
 				remove,
@@ -9178,6 +9185,7 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 	// next/previous match (seek for synced lines, scroll for unsynced).
 	// ---------------------------------------------------------------------------
 	function refreshFind() {
+		if (!ui) return;
 		const lines = state.lyrics?.lines || [];
 		state.findMatches = findLineMatches(lines, state.findQuery);
 		state.findCursor = -1;
@@ -9191,9 +9199,24 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 
 	function jumpFind(dir) {
 		if (!ui || ui.findBar.hidden) return;
-		if (!state.findMatches.length) refreshFind();
+		// Recompute in case the track (or the rendered DOM) changed since the last refresh.
+		const fresh = findLineMatches(state.lyrics?.lines || [], state.findQuery);
+		const elsNow = ui.view?.lineEls || [];
+		const changed = fresh.length !== state.findMatches.length || fresh.some((v, i) => v !== state.findMatches[i]);
+		const hasHighlight = elsNow.some((el) => el.classList.contains("is-find"));
+		state.findMatches = fresh;
+		if (changed || !hasHighlight) {
+			state.findCursor = -1;
+			elsNow.forEach((el, i) => {
+				el.classList.toggle("is-find", fresh.includes(i));
+				el.classList.remove("is-find-active");
+			});
+		}
 		const n = state.findMatches.length;
-		if (!n) return;
+		if (!n) {
+			ui.findCount.textContent = state.findQuery.trim() ? "No matches" : "";
+			return;
+		}
 		state.findCursor = state.findCursor < 0 ? (dir > 0 ? 0 : n - 1) : (((state.findCursor + dir) % n) + n) % n;
 		const idx = state.findMatches[state.findCursor];
 		const els = ui.view?.lineEls || [];

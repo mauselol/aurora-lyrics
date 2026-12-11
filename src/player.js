@@ -116,7 +116,9 @@ export async function playQueueItem(raw) {
 		console.warn("[aurora-lyrics] skipTo failed, falling back to playUri", e);
 	}
 	try {
-		await S?.Player?.playUri?.(item.uri);
+		const playUri = S?.Player?.playUri;
+		if (typeof playUri !== "function") return false;
+		await playUri.call(S.Player, item.uri);
 		return true;
 	} catch (e) {
 		console.warn("[aurora-lyrics] playUri failed", e);

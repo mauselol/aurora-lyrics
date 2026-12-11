@@ -72,6 +72,8 @@ async function spotifyPlayerRequest(path, { method = "GET", body = null } = {}) 
 	const fn = cosmos?.[method.toLowerCase()];
 	if (typeof fn !== "function") throw new Error(`no transport for ${method} ${path}`);
 	const json = await fn.call(cosmos, url, body ?? undefined);
+	// The CosmosAsync proxy resolves HTTP errors as { code: 404, ... } instead of throwing.
+	if (json && typeof json.code === "number" && json.code >= 400) throw new Error(`${method} ${path} failed (${json.code})`);
 	return { ok: true, status: 200, json };
 }
 

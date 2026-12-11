@@ -42,6 +42,11 @@ test("playQueueItem falls back to playUri when skipTo throws", async () => {
 	assert.deepEqual(played, ["spotify:track:b"]);
 });
 
+test("playQueueItem returns false when neither skipTo nor playUri exists", async () => {
+	globalThis.Spicetify = { Player: {} };
+	assert.equal(await playQueueItem(entry("spotify:track:z", null)), false);
+});
+
 test("moveQueueItem calls reorderQueue with descriptors and anchor", async () => {
 	const calls = [];
 	globalThis.Spicetify = { Player: { origin: { reorderQueue: async (items, anchor) => calls.push([items, anchor]) } } };
