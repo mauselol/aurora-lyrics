@@ -620,6 +620,8 @@ html.aur-covered body > :not(.aur-root, .aur-float) *::after { animation-play-st
 	transition: color 0.5s ease;
 }
 .aur-line.is-active .aur-tr { color: rgba(255, 255, 255, 0.9); }
+.aur-roman { font-size: 0.42em; font-weight: 500; line-height: 1.3; margin-top: 0.08em; color: rgba(255, 255, 255, 0.55); }
+.aur-line.is-active .aur-roman { color: rgba(255, 255, 255, 0.85); }
 .aur-stage[data-mode="unsynced"] .aur-tr { font-size: 0.6em; }
 .aur-root[data-view="captions"] .aur-tr { font-size: 0.5em; }
 .aur-tr-btn.is-on { background: rgba(255, 255, 255, 0.08); }

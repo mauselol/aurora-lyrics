@@ -267,6 +267,7 @@ export const SCHEMA = [
 	// Translation
 	{ key: "translate", section: "Translation", label: "Show translation under each line", type: "toggle", default: false },
 	{ key: "translateTo", section: "Translation", label: "Translate to", type: "select", options: TRANSLATE_LANGS, default: "auto" },
+	{ key: "romanize", section: "Translation", label: "Romanization under each line (Japanese/Korean)", type: "toggle", default: false },
 	{ key: "providers", section: "Sources", label: "Sources (tried top to bottom)", type: "providers", default: PROVIDER_INFO.map(({ id, on }) => ({ id, on })) },
 	{
 		key: "searchUntil",

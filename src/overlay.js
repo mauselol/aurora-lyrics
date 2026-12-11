@@ -602,7 +602,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 			view: all.view,
 			wordanim: all.wordAnim,
 		});
-		view.setOptions({ lineProgress: LINE_PROGRESS_LOOKS.has(all.themeFx), layout, lineAnim: all.animation, wordSync: all.wordSync, autoScroll: all.unsyncedAutoScroll, reduced, wordAnim: all.wordAnim, showBg: all.showBgVocals });
+		view.setOptions({ lineProgress: LINE_PROGRESS_LOOKS.has(all.themeFx), layout, lineAnim: all.animation, wordSync: all.wordSync, autoScroll: all.unsyncedAutoScroll, reduced, wordAnim: all.wordAnim, showBg: all.showBgVocals, romanize: all.romanize });
 		sizeBackground();
 
 		const effOffset = effectiveOffset(state.track?.uri);

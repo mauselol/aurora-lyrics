@@ -32,6 +32,7 @@ const ORDER = [
 	"translate.js",
 	"settings.js",
 	"lrc.js",
+	"romanize.js",
 	"formats.js",
 	"cache.js",
 	"player.js",

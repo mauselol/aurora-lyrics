@@ -22,4 +22,4 @@ individually. Checkboxes flip as items land.
 
 ## Phase 3 — bigger
 
-- [ ] 11. Romanization secondary line (JA romaji / KO romaja first; ZH needs a dictionary — bundle-size trade-off, decide before implementing)
+- [x] 11. Romanization secondary line — JA romaji (kana only, kanji pass through) + KO romaja (simplified RR, no liaison rules) in fullscreen behind a Translation setting; ZH pinyin deferred (needs a large dictionary, against the size/RAM budget)

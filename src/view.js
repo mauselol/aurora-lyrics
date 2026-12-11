@@ -16,7 +16,8 @@
 //            above/below it.
 
 import { h, clamp, nextFrame } from "./util.js";
-import { findLineIndex } from "./lrc.js";
+import { findLineIndex, linePlainText } from "./lrc.js";
+import { romanizeLine } from "./romanize.js";
 
 const ANCHOR = 0.4; // active line position, fraction of stage height
 const WINDOW = 6; // lines on each side that get a data-d distance attribute (opacity / blur / stagger)
@@ -59,6 +60,7 @@ export class LyricsView {
 		this.wordIdx = -1;
 		this.layout = "list";
 		this.wordSync = true;
+		this.romanize = false;
 		this.autoScroll = true;
 		this.reduced = false;
 		this.wordAnim = "fill";
@@ -255,6 +257,10 @@ export class LyricsView {
 				} else {
 					main.textContent = line.text;
 				}
+				if (this.romanize) {
+					const roman = romanizeLine(linePlainText(line));
+					if (roman) el.append(h("div", { class: "aur-roman" }, roman));
+				}
 				// Background vocals: a smaller line under the main one, filled in time with it.
 				if (line.bg && this.showBg) {
 					const bgEl = h("div", { class: "aur-bgv" });
@@ -322,7 +328,7 @@ export class LyricsView {
 		});
 	}
 
-	setOptions({ layout, lineAnim, wordSync, autoScroll, reduced, wordAnim, showBg, lineProgress }) {
+	setOptions({ layout, lineAnim, wordSync, autoScroll, reduced, wordAnim, showBg, lineProgress, romanize }) {
 		if (lineProgress != null) this.lineProgress = lineProgress;
 		if (layout && layout !== this.layout) {
 			this.layout = layout;
@@ -332,7 +338,9 @@ export class LyricsView {
 		const rebuild =
 			(wordAnim != null && splitMode(wordAnim) !== splitMode(this.wordAnim)) ||
 			(lineAnim != null && (lineAnim === "cascade") !== (this.lineAnim === "cascade")) ||
-			(showBg != null && showBg !== this.showBg);
+			(showBg != null && showBg !== this.showBg) ||
+			(romanize != null && !!romanize !== !!this.romanize);
+		if (romanize != null) this.romanize = !!romanize;
 		if (wordAnim != null) this.wordAnim = wordAnim;
 		if (lineAnim != null) this.lineAnim = lineAnim;
 		if (showBg != null) this.showBg = showBg;

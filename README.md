@@ -16,6 +16,7 @@ A [Spicetify](https://spicetify.app) extension for Spotify Desktop.
 - 🌌 **Looks gorgeous**: the album art drifts behind the lyrics, lines glide in with a soft spring, and the current line glows.
 - 🎨 **Make it yours**: 7 layouts, 12 one-click themes, 12 line motions, 17 word animations, fonts, colours and your own accent colour.
 - 🌍 **Translate** any song into your language with one key.
+- **Romanization (fork)**: optional romaji/romaja under each Japanese/Korean line (Settings → Translation). Kanji pass through (no dictionary), Chinese pinyin is not included.
 - 🪟 **Mini lyrics**: a small floating lyrics bar that stays on screen while you browse Spotify.
 - 📸 **Share** your favourite lines as a ready-to-post image or an animated clip.
 - 🎸 **Guitar tabs**: one click to the song's tab on Songsterr.
