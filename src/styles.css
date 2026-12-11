@@ -2059,6 +2059,7 @@ html.aur-covered body > :not(.aur-root, .aur-float) *::after { animation-play-st
 }
 .aur-npv-btn:active { transform: scale(0.94); }
 .aur-npv-btn:focus-visible { outline: 2px solid color-mix(in oklab, var(--npv-c) 70%, #fff); outline-offset: 2px; }
+.aur-npv-btn.is-on { color: #1ed760; }
 
 /* body: the lines scroll under a soft fade at both edges */
 .aur-npv-body {
@@ -2343,6 +2344,7 @@ html.aur-covered body > :not(.aur-root, .aur-float) *::after { animation-play-st
 	cursor: pointer;
 }
 .aur-float-btn:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
+.aur-float-btn.is-on { color: #1ed760; }
 .aur-float-btn[hidden] { display: none; }
 .aur-float-btn svg { width: 16px; height: 16px; }
 /* pop-out window */

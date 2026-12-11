@@ -14,7 +14,7 @@
 
 import { h, albumColors } from "./util.js";
 import { settings, effectiveOffset } from "./settings.js";
-import { getCurrentTrack, getPosition, isPlaying, seek } from "./player.js";
+import { getCurrentTrack, getPosition, isPlaying, seek, playerCommand, playerState } from "./player.js";
 import { resolveLyrics, SOURCE_LABELS } from "./providers.js";
 import { findLineIndex, estimateWords } from "./lrc.js";
 import { ICONS } from "./icons.js";
@@ -28,12 +28,23 @@ const LEAD_MS = 40;
 const IDLE_MAX_MS = 1000; // longest sleep between checks while playing (catches seeks Spotify doesn't announce)
 
 export function createNowPlayingCard({ openOverlay, isOverlayOpen, onState, toggleMini }) {
-	const state = { uri: null, lyrics: null, source: null, token: 0, active: -2, wordIdx: -1, raf: 0, timer: 0, visible: false, playing: false };
+	const state = { uri: null, lyrics: null, source: null, token: 0, active: -2, wordIdx: -1, raf: 0, timer: 0, visible: false, playing: false, heart: null, heartAt: 0 };
 	let lineEls = [];
 	let wordData = []; // per line: { words, spans } | null
 
 	// ---- DOM
 	const glassBtn = (title, icon, onclick) => h("button", { class: "aur-npv-btn", type: "button", title, "aria-label": title, html: icon, onclick: (e) => (e.stopPropagation(), onclick()) });
+	const heartBtn = glassBtn("Save to Liked Songs", ICONS.heart(), () => {
+		playerCommand("toggleHeart");
+		state.heart = !state.heart;
+		syncHeartBtn();
+	});
+	function syncHeartBtn() {
+		heartBtn.innerHTML = state.heart ? ICONS.heartFill() : ICONS.heart();
+		heartBtn.classList.toggle("is-on", !!state.heart);
+		heartBtn.title = state.heart ? "Remove from Liked Songs" : "Save to Liked Songs";
+		heartBtn.setAttribute("aria-label", heartBtn.title);
+	}
 	const src = h("span", { class: "aur-npv-src" });
 	const live = h("span", { class: "aur-npv-live", "aria-hidden": "true" });
 	const lens = h("div", { class: "aur-npv-lens", "aria-hidden": "true" });
@@ -43,7 +54,7 @@ export function createNowPlayingCard({ openOverlay, isOverlayOpen, onState, togg
 	const card = h(
 		"section",
 		{ class: "aur-npv", "data-aur-npv": "", "aria-label": "Lyrics" },
-		h("div", { class: "aur-npv-head" }, live, h("h2", { class: "aur-npv-title" }, "Lyrics"), src, h("span", { class: "aur-npv-gap" }), glassBtn("Mini lyrics (Alt+M)", ICONS.mini(), () => toggleMini?.()), glassBtn("Open fullscreen lyrics (Alt+L)", ICONS.fullscreen(), openOverlay)),
+		h("div", { class: "aur-npv-head" }, live, h("h2", { class: "aur-npv-title" }, "Lyrics"), src, h("span", { class: "aur-npv-gap" }), heartBtn, glassBtn("Mini lyrics (Alt+M)", ICONS.mini(), () => toggleMini?.()), glassBtn("Open fullscreen lyrics (Alt+L)", ICONS.fullscreen(), openOverlay)),
 		body,
 	);
 
@@ -247,6 +258,14 @@ export function createNowPlayingCard({ openOverlay, isOverlayOpen, onState, togg
 		stop();
 		const playing = isPlaying();
 		if (playing !== state.playing) card.classList.toggle("is-playing", (state.playing = playing));
+		if (state.visible && card.isConnected && performance.now() - (state.heartAt || 0) > 500) {
+			state.heartAt = performance.now();
+			const heart = playerState().heart;
+			if (heart !== state.heart) {
+				state.heart = heart;
+				syncHeartBtn();
+			}
+		}
 		if (!state.visible || document.hidden || !card.isConnected || isOverlayOpen() || !state.lyrics?.synced) return;
 		const pos = getPosition() + effectiveOffset(state.uri);
 		const ls = state.lyrics.lines;

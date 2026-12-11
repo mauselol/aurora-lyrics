@@ -8,7 +8,7 @@
 
 import { h, clamp, setText, albumColors } from "./util.js";
 import { settings, effectiveOffset } from "./settings.js";
-import { getCurrentTrack, getNextTrack, getPosition, getDuration, isPlaying } from "./player.js";
+import { getCurrentTrack, getNextTrack, getPosition, getDuration, isPlaying, playerCommand, playerState } from "./player.js";
 import { findLineIndex } from "./lrc.js";
 import { ICONS } from "./icons.js";
 
@@ -17,7 +17,7 @@ const PIP_SIZE = { width: 480, height: 150 };
 const MINI_UP_NEXT_MS = 20000; // same window as the overlay's "Up next" card
 
 export function createMiniLyrics({ openOverlay, isOverlayOpen }) {
-	const state = { upAt: 0, lyrics: null, message: "", uri: null, active: -2, wordIdx: -1, raf: 0, rafWin: null, timer: 0, pip: null, words: null };
+	const state = { upAt: 0, lyrics: null, message: "", uri: null, active: -2, wordIdx: -1, raf: 0, rafWin: null, timer: 0, pip: null, words: null, heart: null, heartAt: 0 };
 
 	// ---- DOM
 	const art = h("img", { class: "aur-float-art", alt: "", decoding: "async" });
@@ -33,10 +33,22 @@ export function createMiniLyrics({ openOverlay, isOverlayOpen }) {
 	const btn = (label, icon, onclick, cls = "") => h("button", { class: `aur-float-btn ${cls}`, title: label, "aria-label": label, html: icon, onclick: (e) => (e.stopPropagation(), onclick()) });
 	const pipBtn = btn("Pop out (always on top)", ICONS.popOut(), () => popOut(), "is-pip-btn");
 	pipBtn.hidden = !("documentPictureInPicture" in globalThis);
+	const heartBtn = btn("Save to Liked Songs", ICONS.heart(), () => {
+		playerCommand("toggleHeart");
+		state.heart = !state.heart;
+		syncHeartBtn();
+	});
+	function syncHeartBtn() {
+		heartBtn.innerHTML = state.heart ? ICONS.heartFill() : ICONS.heart();
+		heartBtn.classList.toggle("is-on", !!state.heart);
+		heartBtn.title = state.heart ? "Remove from Liked Songs" : "Save to Liked Songs";
+		heartBtn.setAttribute("aria-label", heartBtn.title);
+	}
 	const actions = h(
 		"div",
 		{ class: "aur-float-actions" },
 		pipBtn,
+		heartBtn,
 		btn("Open fullscreen lyrics (Alt+L)", ICONS.fullscreen(), () => openOverlay()),
 		btn("Close mini lyrics (Alt+M)", ICONS.close(), () => (state.pip ? state.pip.close() : settings.set("miniLyrics", false))),
 	);
@@ -253,6 +265,14 @@ export function createMiniLyrics({ openOverlay, isOverlayOpen }) {
 	function tick() {
 		stop();
 		if (el.hidden || !state.lyrics?.synced) return;
+		if (performance.now() - (state.heartAt || 0) > 500) {
+			state.heartAt = performance.now();
+			const heart = playerState().heart;
+			if (heart !== state.heart) {
+				state.heart = heart;
+				syncHeartBtn();
+			}
+		}
 		const pos = getPosition() + effectiveOffset(state.uri);
 		const idx = findLineIndex(state.lyrics.lines, pos);
 		if (idx !== state.active) activate(idx);
