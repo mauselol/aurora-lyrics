@@ -198,12 +198,29 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 		const heartBtn = iconBtn("Save to Liked Songs", ICONS.heart(), act(() => playerCommand("toggleHeart")), "aur-icon-btn aur-heart");
 		const muteBtn = iconBtn("Mute", ICONS.volHigh(), act(() => playerCommand("toggleMute")));
 		const vol = h("input", { type: "range", class: "aur-vol", min: "0", max: "1", step: "0.01", "aria-label": "Volume" });
+		// Coalesce drag input events to one setVolume per frame: many input events fire
+		// per drag and each setVolume is an IPC round-trip, so calling it per event made
+		// the slider feel laggy. The fill/thumb (--v) still updates instantly.
+		let volRaf = 0;
+		let volPending = null;
 		vol.addEventListener("input", () => {
 			state.volDragging = true;
 			vol.style.setProperty("--v", vol.value);
-			setVolume(Number(vol.value));
+			volPending = Number(vol.value);
+			if (!volRaf) {
+				volRaf = requestAnimationFrame(() => {
+					volRaf = 0;
+					if (volPending != null) setVolume(volPending);
+					volPending = null;
+				});
+			}
 		});
-		vol.addEventListener("change", () => ((state.volDragging = false), (state.psAt = 0)));
+		vol.addEventListener("change", () => {
+			state.volDragging = false;
+			state.psAt = 0;
+			if (volRaf) (cancelAnimationFrame(volRaf), (volRaf = 0));
+			if (volPending != null) (setVolume(volPending), (volPending = null));
+		});
 		const fsBtn = iconBtn("Fullscreen (F)", ICONS.fullscreen(), toggleFullscreen);
 
 		const dock = h(

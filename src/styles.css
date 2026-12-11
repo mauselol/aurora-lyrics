@@ -1299,24 +1299,22 @@ html.aur-covered body > :not(.aur-root, .aur-float) *::after { animation-play-st
 .aur-heart.is-on svg { animation: aur-heart-pop 0.45s var(--aur-spring); }
 @keyframes aur-heart-pop { 40% { transform: scale(1.3); } }
 .aur-volume { display: flex; align-items: center; flex: none; }
-/* Volume slider: always visible in the dock (like Spotify's own bar), widens on hover/focus.
-   Theme stylesheets (glass.css, themes/*.css) carry no .aur-vol rules, so this base
-   rule governs every theme/layout/glass combination. */
+/* Volume slider: always visible in the dock (like Spotify's own bar), at a FIXED width.
+   Growing on hover animated the width underneath the thumb while dragging, which made
+   the value↔pixel mapping slide around (laggy feel). Theme stylesheets (glass.css,
+   themes/*.css) carry no .aur-vol rules, so this base rule governs every
+   theme/layout/glass combination. */
 .aur-vol {
 	--v: 1;
 	-webkit-appearance: none;
 	appearance: none;
-	width: 72px;
+	width: 84px;
 	height: 18px;
 	margin: 0 6px 0 2px;
 	background: transparent;
 	opacity: 1;
 	cursor: pointer;
-	transition: width 0.35s var(--aur-ease), opacity 0.25s ease, margin 0.35s var(--aur-ease);
 }
-.aur-volume:hover .aur-vol,
-.aur-volume:focus-within .aur-vol,
-.aur-vol:focus-visible { width: 96px; }
 .aur-vol::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(to right, #fff calc(var(--v) * 100%), rgba(255, 255, 255, 0.18) calc(var(--v) * 100%)); }
 .aur-vol::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; margin-top: -4px; border-radius: 50%; background: #fff; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.4); }
 .aur-vol::-moz-range-track { height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.18); }
@@ -1927,9 +1925,7 @@ html.aur-covered body > :not(.aur-root, .aur-float) *::after { animation-play-st
 	.aur-transport { gap: 8px; }
 	.aur-play-btn { width: 50px; height: 50px; }
 	.aur-player-side { height: 50px; }
-	.aur-vol { width: 56px; }
-	.aur-volume:hover .aur-vol,
-	.aur-volume:focus-within .aur-vol { width: 76px; }
+	.aur-vol { width: 64px; }
 }
 @media (max-width: 600px) {
 	.aur-offset-group,
@@ -1937,9 +1933,7 @@ html.aur-covered body > :not(.aur-root, .aur-float) *::after { animation-play-st
 	.aur-heart,
 	.aur-toggle { display: none; }
 	.aur-player-side .aur-icon-btn { width: 34px; height: 34px; }
-	.aur-vol { width: 44px; }
-	.aur-volume:hover .aur-vol,
-	.aur-volume:focus-within .aur-vol { width: 60px; }
+	.aur-vol { width: 52px; }
 }
 @media (max-height: 540px) {
 	.aur-header { display: none; }
