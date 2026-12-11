@@ -9,7 +9,7 @@ individually. Checkboxes flip as items land.
 - [x] 1. Per-track lyric offset memory (`[/]` nudges remembered per song)
 - [x] 2. Keyboard transport in fullscreen (Space/K, arrows seek/volume, Shift+arrows prev/next, M mute)
 - [x] 3. Mouse-wheel volume over the dock volume control
-- [ ] 4. Queue extras: Clear queue, per-row Play next, Recently played tab
+- [x] 4. Queue extras: Clear queue, per-row Play next, Recently played tab
 - [ ] 5. Download current lyrics as .lrc
 - [ ] 6. Loop current lyric line (toggle, key `L`)
 

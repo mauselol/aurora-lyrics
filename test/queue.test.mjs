@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { queueDescriptor, playQueueItem, moveQueueItem } from "../src/player.js";
+import { queueDescriptor, playQueueItem, moveQueueItem, clearPlayQueue } from "../src/player.js";
 
 const entry = (uri, uid, provider = "queue") => ({ provider, contextTrack: { uri, uid, metadata: {} } });
 
@@ -54,6 +54,18 @@ test("moveQueueItem falls back to origin._queue.reorderQueue", async () => {
 	globalThis.Spicetify = { Player: { origin: { _queue: { reorderQueue: async (items, anchor) => calls.push([items, anchor]) } } } };
 	assert.equal(await moveQueueItem(entry("spotify:track:a", null), entry("spotify:track:b", null, "context"), "after"), true);
 	assert.deepEqual(calls, [[[{ uri: "spotify:track:a", uid: null }], { after: { uri: "spotify:track:b", uid: null } }]]);
+});
+
+test("clearPlayQueue prefers origin.clearQueue, falls back to origin._queue", async () => {
+	let calls = 0;
+	globalThis.Spicetify = { Player: { origin: { clearQueue: async () => calls++, _queue: { clearQueue: async () => calls++ } } } };
+	assert.equal(await clearPlayQueue(), true);
+	assert.equal(calls, 1);
+	globalThis.Spicetify = { Player: { origin: { _queue: { clearQueue: async () => calls++ } } } };
+	assert.equal(await clearPlayQueue(), true);
+	assert.equal(calls, 2);
+	globalThis.Spicetify = { Player: { origin: {} } };
+	assert.equal(await clearPlayQueue(), false);
 });
 
 test("moveQueueItem is a no-op for the same item and without reorderQueue", async () => {

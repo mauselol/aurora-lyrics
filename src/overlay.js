@@ -3,7 +3,7 @@
 
 import { h, clamp, nextFrame, setText, EXT_ID, albumColors } from "./util.js";
 import { settings, effectiveOffset, nudgeTrackOffset, clearTrackOffset, FONTS, PROVIDER_INFO, THEMES } from "./settings.js";
-import { getCurrentTrack, getNextTrack, describeQueueItem, playQueueItem, moveQueueItem, openUri, getPosition, getDuration, isPlaying, seek, playerCommand, playerState, setVolume, stepVolume } from "./player.js";
+import { getCurrentTrack, getNextTrack, describeQueueItem, playQueueItem, moveQueueItem, clearPlayQueue, openUri, getPosition, getDuration, isPlaying, seek, playerCommand, playerState, setVolume, stepVolume } from "./player.js";
 import { resolveLyrics, lyricsQuality, SOURCE_LABELS } from "./providers.js";
 import { lyricsCache, localLyrics } from "./cache.js";
 import { toLRC, estimateWords } from "./lrc.js";
@@ -1390,6 +1390,23 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 							},
 						})
 					: null;
+			const playNext =
+				idx > 0
+					? h("button", {
+							class: "aur-mini-btn aur-queue-next",
+							title: "Play next",
+							"aria-label": `Play ${t.title} next`,
+							html: ICONS.next(),
+							onclick: async (e) => {
+								e.stopPropagation();
+								if (raws[0] && (await moveQueueItem(raw, raws[0], "before"))) {
+									toast(`Playing next: ${t.title}`);
+									setTimeout(renderQueue, 250); // Spicetify.Queue updates a moment later
+									setTimeout(renderQueue, 700);
+								}
+							},
+						})
+					: null;
 			const dropAfter = (row, clientY) => {
 				const rect = row.getBoundingClientRect();
 				return clientY > rect.top + rect.height / 2;
@@ -1443,13 +1460,62 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 				h("span", { class: "aur-queue-grip", html: ICONS.grip(), "aria-hidden": "true" }),
 				h("img", { class: "aur-queue-art", alt: "", decoding: "async", src: t.image }),
 				h("div", { class: "aur-queue-text" }, h("div", { class: "aur-tabs-song" }, t.title), h("div", { class: "aur-queue-artist" }, t.artist)),
+				playNext,
 				remove,
 			);
 			rows.push(row);
 			if (rows.length >= 30) break;
 		}
-		const head = h("div", { class: "aur-tabs-head" }, h("span", { class: "aur-tabs-logo", html: ICONS.queue() }), h("div", null, h("div", { class: "aur-tabs-kicker" }, "Queue"), h("div", { class: "aur-tabs-song" }, "Up next")));
-		ui.queuePop.replaceChildren(head, rows.length ? h("div", { class: "aur-queue-list" }, rows) : h("div", { class: "aur-tabs-status" }, "Nothing up next."));
+		const clearBtn = raws.some((r) => r.provider === "queue")
+			? h(
+					"button",
+					{
+						class: "aur-queue-clear",
+						title: "Remove every track you queued (the playlist/album order stays)",
+						onclick: async (e) => {
+							e.stopPropagation();
+							if (await clearPlayQueue()) {
+								toast("Queue cleared");
+								setTimeout(renderQueue, 250); // Spicetify.Queue updates a moment later
+								setTimeout(renderQueue, 700);
+							}
+						},
+					},
+					"Clear",
+				)
+			: null;
+		const head = h("div", { class: "aur-tabs-head" }, h("span", { class: "aur-tabs-logo", html: ICONS.queue() }), h("div", null, h("div", { class: "aur-tabs-kicker" }, "Queue"), h("div", { class: "aur-tabs-song" }, "Up next")), clearBtn);
+		const listNode = rows.length ? h("div", { class: "aur-queue-list" }, rows) : h("div", { class: "aur-tabs-status" }, "Nothing up next.");
+		const histRows = [];
+		for (const raw of S?.Queue?.prevTracks || []) {
+			const t = describeQueueItem(raw);
+			if (!t) continue;
+			histRows.push(
+				h(
+					"div",
+					{
+						class: "aur-queue-row",
+						title: "Play again",
+						onclick: async () => {
+							try {
+								await S.Player.playUri(t.uri);
+								closeQueue();
+							} catch (err) {
+								console.warn("[aurora-lyrics] replay failed", err);
+							}
+						},
+					},
+					h("img", { class: "aur-queue-art", alt: "", decoding: "async", src: t.image }),
+					h("div", { class: "aur-queue-text" }, h("div", { class: "aur-tabs-song" }, t.title), h("div", { class: "aur-queue-artist" }, t.artist)),
+				),
+			);
+			if (histRows.length >= 10) break;
+		}
+		ui.queuePop.replaceChildren(
+			head,
+			listNode,
+			...(histRows.length ? [h("div", { class: "aur-queue-section" }, "Recently played"), h("div", { class: "aur-queue-list aur-queue-history" }, histRows)] : []),
+		);
 	}
 
 	/** Share sheet; `lineIdx` preselects that line (right-click on a line). */

@@ -2451,6 +2451,12 @@ html.aur-covered body > :not(.aur-root, .aur-float) *::after { animation-play-st
 .aur-queue-row.is-dragging { opacity: 0.45; }
 .aur-queue-row.drop-before { box-shadow: inset 0 2px 0 0 var(--aur-accent, #fff); }
 .aur-queue-row.drop-after { box-shadow: inset 0 -2px 0 0 var(--aur-accent, #fff); }
+.aur-queue-clear { margin-left: auto; flex: none; padding: 4px 10px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); color: rgba(255, 255, 255, 0.75); font-size: 12px; font-weight: 600; cursor: pointer; transition: background 0.2s ease, color 0.2s ease; }
+.aur-queue-clear:hover { background: rgba(255, 255, 255, 0.14); color: #fff; }
+.aur-queue-section { margin-top: 14px; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 255, 255, 0.5); }
+.aur-queue-history { margin-top: 8px; }
+.aur-queue-history .aur-queue-row { opacity: 0.75; }
+.aur-queue-history .aur-queue-row:hover { opacity: 1; }
 
 /* ============================================================== theme ambience
    Each theme gets its own atmosphere, drawn in spare layers (.aur-fx-a to -e, and the pseudo-elements of .aur-fx) between the

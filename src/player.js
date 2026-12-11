@@ -147,6 +147,24 @@ export async function moveQueueItem(movedRaw, anchorRaw, position) {
 	return false;
 }
 
+/** Remove every manually-queued track (the playlist/album context stays). */
+export async function clearPlayQueue() {
+	const origin = globalThis.Spicetify?.Player?.origin;
+	try {
+		if (typeof origin?.clearQueue === "function") {
+			await origin.clearQueue();
+			return true;
+		}
+		if (typeof origin?._queue?.clearQueue === "function") {
+			await origin._queue.clearQueue();
+			return true;
+		}
+	} catch (e) {
+		console.warn("[aurora-lyrics] clearQueue failed", e);
+	}
+	return false;
+}
+
 /** Open a Spotify page ("spotify:album:ID" / "spotify:artist:ID") in the main view. */
 export function openUri(uri) {
 	const m = /^spotify:(album|artist|show|playlist):([A-Za-z0-9]+)$/.exec(uri || "");
