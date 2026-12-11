@@ -3,7 +3,7 @@
 
 import { h, clamp, nextFrame, setText, EXT_ID, albumColors } from "./util.js";
 import { settings, effectiveOffset, nudgeTrackOffset, clearTrackOffset, FONTS, PROVIDER_INFO, THEMES } from "./settings.js";
-import { getCurrentTrack, getNextTrack, describeQueueItem, playQueueItem, moveQueueItem, clearPlayQueue, openUri, getPosition, getDuration, isPlaying, seek, playerCommand, playerState, setVolume, stepVolume } from "./player.js";
+import { getCurrentTrack, getNextTrack, describeQueueItem, playQueueItem, moveQueueItem, clearPlayQueue, openUri, getPosition, getDuration, isPlaying, seek, playerCommand, playerState, setVolume, stepVolume, getPlaybackSpeed, nextPlaybackSpeed, setPlaybackSpeed } from "./player.js";
 import { resolveLyrics, lyricsQuality, SOURCE_LABELS } from "./providers.js";
 import { lyricsCache, localLyrics } from "./cache.js";
 import { toLRC, estimateWords, loopSeekTarget } from "./lrc.js";
@@ -70,6 +70,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 		trNotice: "",
 		report: {}, // per-provider outcome of the last search
 		playing: null,
+		speed: 1,
 		progressP: -1,
 		progressSec: -1,
 		scrubbing: false,
@@ -180,6 +181,23 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 			}),
 			"aur-icon-btn aur-toggle",
 		);
+		const speedBtn = h(
+			"button",
+			{
+				class: "aur-icon-btn aur-speed-btn",
+				title: "Playback speed: 1×",
+				"aria-label": "Playback speed",
+				onclick: act(async () => {
+					const next = nextPlaybackSpeed(getPlaybackSpeed() ?? state.speed ?? 1);
+					state.speed = next;
+					await setPlaybackSpeed(next);
+					speedBtn.textContent = `${next}×`;
+					speedBtn.title = `Playback speed: ${next}×`;
+					speedBtn.classList.toggle("is-on", next !== 1);
+				}),
+			},
+			"1×",
+		);
 		const transport = h(
 			"div",
 			{ class: "aur-transport" },
@@ -189,6 +207,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 			iconBtn("Next", ICONS.next(), act(() => playerCommand("next")), "aur-icon-btn aur-skip"),
 			repeatBtn,
 			loopBtn,
+			speedBtn,
 		);
 
 		// Lyrics info: source chip (opens the source picker) + timing offset.
@@ -470,7 +489,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 
 		document.body.append(root);
 		if (globalThis.AURORA_LYRICS_DEBUG) globalThis.__aurSettings = settings; // the preview page sets this, to switch themes from the console
-		ui = { lens, trBtn, root, bgStack, cover, title, artist, artA, artB, artHint, sideTitle, sideArtist, sideAlbum, activeArt: artA, stage, dock, bar, miniProgress, elapsed, remaining, playBtn, shuffleBtn, repeatBtn, loopBtn, heartBtn, muteBtn, vol, source, offsetOut, fsBtn, toastEl, tabsPop, tabsBtn, queuePop, queueBtn, bgCustom: bg.querySelector(".aur-bg-custom"), fx: bg.querySelector(".aur-fx"), sc: bg.querySelector(".aur-fx-sc"), bg, panel, share, view, upNext, upArt, upTitle, upArtist, upWhen };
+		ui = { lens, trBtn, root, bgStack, cover, title, artist, artA, artB, artHint, sideTitle, sideArtist, sideAlbum, activeArt: artA, stage, dock, bar, miniProgress, elapsed, remaining, playBtn, shuffleBtn, repeatBtn, loopBtn, speedBtn, heartBtn, muteBtn, vol, source, offsetOut, fsBtn, toastEl, tabsPop, tabsBtn, queuePop, queueBtn, bgCustom: bg.querySelector(".aur-bg-custom"), fx: bg.querySelector(".aur-fx"), sc: bg.querySelector(".aur-fx-sc"), bg, panel, share, view, upNext, upArt, upTitle, upArtist, upWhen };
 		applySettings("*", null, settings.all());
 	}
 
@@ -1062,6 +1081,12 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 			ui.repeatBtn.innerHTML = ps.repeat === 2 ? ICONS.repeatOne() : ICONS.repeat();
 			ui.repeatBtn.classList.toggle("is-on", ps.repeat > 0);
 			ui.repeatBtn.title = ["Repeat: off", "Repeat: all", "Repeat: one"][ps.repeat] || "Repeat";
+		}
+		if (ps.speed != null && ps.speed !== prev.speed) {
+			state.speed = ps.speed;
+			ui.speedBtn.textContent = `${ps.speed}×`;
+			ui.speedBtn.title = `Playback speed: ${ps.speed}×`;
+			ui.speedBtn.classList.toggle("is-on", ps.speed !== 1);
 		}
 		if (ps.heart !== prev.heart) {
 			ui.heartBtn.innerHTML = ps.heart ? ICONS.heartFill() : ICONS.heart();

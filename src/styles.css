@@ -1299,6 +1299,7 @@ html.aur-covered body > :not(.aur-root, .aur-float) *::after { animation-play-st
 .aur-heart.is-on svg { animation: aur-heart-pop 0.45s var(--aur-spring); }
 @keyframes aur-heart-pop { 40% { transform: scale(1.3); } }
 .aur-volume { display: flex; align-items: center; flex: none; }
+.aur-speed-btn { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
 /* Volume slider: always visible in the dock (like Spotify's own bar), at a FIXED width.
    Growing on hover animated the width underneath the thumb while dragging, which made
    the value↔pixel mapping slide around (laggy feel). Theme stylesheets (glass.css,

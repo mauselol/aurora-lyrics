@@ -221,6 +221,7 @@ export function playerState() {
 		heart: !!read("getHeart", false),
 		volume: Number(read("getVolume", 1)),
 		mute: !!read("getMute", false),
+		speed: getPlaybackSpeed(),
 	};
 }
 
@@ -229,6 +230,37 @@ export function setVolume(v) {
 		globalThis.Spicetify?.Player?.setVolume?.(Math.min(1, Math.max(0, v)));
 	} catch (e) {
 		console.warn("[aurora-lyrics] setVolume failed", e);
+	}
+}
+
+export const PLAYBACK_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
+
+/** The playback speed currently in effect, or null when the player doesn't expose it. */
+export function getPlaybackSpeed() {
+	const st = globalThis.Spicetify?.Player?.origin?._state;
+	const origin = globalThis.Spicetify?.Player?.origin;
+	const v = st?.speed ?? st?.playbackSpeed ?? st?.options?.playbackSpeed ?? origin?._playerSpeed ?? origin?._contextPlayer?._playerSpeed;
+	const n = Number(v);
+	return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Next speed in the cycle after the current one (wraps 3x -> 0.5x). */
+export function nextPlaybackSpeed(current) {
+	const v = Number(current);
+	if (!Number.isFinite(v)) return 1.25;
+	let idx = PLAYBACK_SPEEDS.findIndex((s) => Math.abs(s - v) < 0.01);
+	if (idx < 0) idx = PLAYBACK_SPEEDS.reduce((acc, s, i) => (s < v ? i : acc), 0);
+	return PLAYBACK_SPEEDS[(idx + 1) % PLAYBACK_SPEEDS.length];
+}
+
+/** Set the player playback speed (podcasts/audiobooks; music players clamp to 1x). */
+export async function setPlaybackSpeed(rate) {
+	try {
+		await globalThis.Spicetify?.Player?.origin?.setSpeed?.(rate);
+		return true;
+	} catch (e) {
+		console.warn("[aurora-lyrics] setSpeed failed", e);
+		return false;
 	}
 }
 
