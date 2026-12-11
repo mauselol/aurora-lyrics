@@ -67,6 +67,7 @@ With the mouse:
 
 - **Click a line** to jump to that part of the song.
 - **Scroll** to read ahead; the view returns to the current line on its own.
+- **Scroll on the volume control** (speaker icon/slider in the dock) to change the volume.
 - **Right-click a line** to share it.
 - **Click the artist or album name** to open its page in Spotify.
 - **Click the big cover** to play or pause.

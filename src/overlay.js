@@ -258,6 +258,21 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 			el.addEventListener("mouseleave", () => ((state.hoverChrome = false), wake()));
 		}
 
+		// Scroll on the volume control (speaker icon or slider) to change the volume.
+		vol.parentElement?.addEventListener(
+			"wheel",
+			(e) => {
+				e.preventDefault();
+				const lines = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+				const v = stepVolume(playerState().volume, -lines * 0.0004);
+				setVolume(v);
+				vol.value = String(v);
+				vol.style.setProperty("--v", String(v));
+				wake();
+			},
+			{ passive: false },
+		);
+
 		// Seek by click / drag on the progress bar, or arrow keys when focused.
 		const fracAt = (e) => {
 			const r = bar.getBoundingClientRect();
