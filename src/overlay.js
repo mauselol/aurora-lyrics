@@ -2,7 +2,7 @@
 // loads lyrics on track changes, and applies settings live.
 
 import { h, clamp, nextFrame, setText, EXT_ID, albumColors } from "./util.js";
-import { settings, FONTS, PROVIDER_INFO, THEMES } from "./settings.js";
+import { settings, effectiveOffset, nudgeTrackOffset, clearTrackOffset, FONTS, PROVIDER_INFO, THEMES } from "./settings.js";
 import { getCurrentTrack, getNextTrack, describeQueueItem, playQueueItem, moveQueueItem, openUri, getPosition, getDuration, isPlaying, seek, playerCommand, playerState, setVolume } from "./player.js";
 import { resolveLyrics, lyricsQuality, SOURCE_LABELS } from "./providers.js";
 import { lyricsCache, localLyrics } from "./cache.js";
@@ -182,14 +182,22 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 
 		// Lyrics info: source chip (opens the source picker) + timing offset.
 		const source = h("button", { class: "aur-source", title: "Lyrics source: choose, reload, import", onclick: () => panel.toggle("track") }, "—");
-		const offsetOut = h("button", { class: "aur-offset", title: "Lyric offset (+ = earlier). Click to reset.", onclick: () => settings.set("offset", 0) });
+		const offsetOut = h("button", {
+			class: "aur-offset",
+			title: "Lyric offset for this track (+ = earlier). [ / ] nudge it; click to clear this track's offset.",
+			onclick: () => {
+				clearTrackOffset(state.track?.uri || getCurrentTrack()?.uri);
+				applySettings("offset", null, settings.all());
+				toast("Track offset cleared");
+			},
+		});
 		const trBtn = iconBtn("Translate lyrics (T)", ICONS.translate(), () => settings.set("translate", !settings.get("translate")), "aur-icon-btn aur-toggle aur-tr-btn");
 		const offsetGroup = h(
 			"div",
 			{ class: "aur-offset-group", role: "group", "aria-label": "Lyric offset" },
-			iconBtn("Lyrics later by 100 ms ( [ )", ICONS.minus(), () => nudgeOffset(-100), "aur-mini-btn"),
+			iconBtn("Lyrics later by 100 ms for this track ( [ )", ICONS.minus(), () => nudgeOffset(-100), "aur-mini-btn"),
 			offsetOut,
-			iconBtn("Lyrics earlier by 100 ms ( ] )", ICONS.plus(), () => nudgeOffset(100), "aur-mini-btn"),
+			iconBtn("Lyrics earlier by 100 ms for this track ( ] )", ICONS.plus(), () => nudgeOffset(100), "aur-mini-btn"),
 		);
 
 		// Actions: like, volume, settings, fullscreen, close.
@@ -385,7 +393,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 			onLine: () => state.open && isPlaying() && !document.hidden && state.track && addLine(statsObj(), state.track.uri),
 			onSeek: (t) => {
 				// Seek so that the *effective* (offset-adjusted) position lands on the line.
-				seek(t - settings.get("offset") + 20);
+				seek(t - effectiveOffset(state.track?.uri) + 20);
 				setTimeout(kick, 60);
 			},
 		});
@@ -514,8 +522,9 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 		view.setOptions({ lineProgress: LINE_PROGRESS_LOOKS.has(all.themeFx), layout, lineAnim: all.animation, wordSync: all.wordSync, autoScroll: all.unsyncedAutoScroll, reduced, wordAnim: all.wordAnim, showBg: all.showBgVocals });
 		sizeBackground();
 
-		ui.offsetOut.textContent = `${all.offset > 0 ? "+" : ""}${all.offset} ms`;
-		ui.offsetOut.classList.toggle("is-zero", all.offset === 0);
+		const effOffset = effectiveOffset(state.track?.uri);
+		ui.offsetOut.textContent = `${effOffset > 0 ? "+" : ""}${effOffset} ms`;
+		ui.offsetOut.classList.toggle("is-zero", effOffset === 0);
 
 		if (key === "view") {
 			// Cross-fade into the new layout instead of jumping.
@@ -543,9 +552,14 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 	reducedQuery?.addEventListener?.("change", () => applySettings("reducedMotion", null, settings.all()));
 
 	function nudgeOffset(delta) {
-		const next = clamp(settings.get("offset") + delta, -5000, 5000);
-		settings.set("offset", next);
-		toast(next === 0 ? "Offset reset" : `Lyrics ${Math.abs(next)} ms ${next > 0 ? "earlier" : "later"}`);
+		const uri = state.track?.uri || getCurrentTrack()?.uri;
+		if (!uri) {
+			settings.set("offset", clamp(settings.get("offset") + delta, -5000, 5000));
+			return;
+		}
+		const next = nudgeTrackOffset(uri, delta);
+		applySettings("offset", null, settings.all());
+		toast(next === 0 ? "Offset reset (this track)" : `Lyrics ${Math.abs(next)} ms ${next > 0 ? "earlier" : "later"} (this track)`);
 	}
 
 	// ---------------------------------------------------------------------------
@@ -1176,7 +1190,7 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 		state.timer = 0;
 		if (!state.open) return;
 		const pos = smoothPosition();
-		ui.view.update(pos + settings.get("offset"), state.track?.duration || getDuration());
+		ui.view.update(pos + effectiveOffset(state.track?.uri), state.track?.duration || getDuration());
 		updateBeats(pos);
 		statsTick();
 		renderProgress();

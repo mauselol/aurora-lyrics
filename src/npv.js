@@ -13,7 +13,7 @@
 // until the next line or word starts, and not at all while paused, hidden or covered.
 
 import { h, albumColors } from "./util.js";
-import { settings } from "./settings.js";
+import { settings, effectiveOffset } from "./settings.js";
 import { getCurrentTrack, getPosition, isPlaying, seek } from "./player.js";
 import { resolveLyrics, SOURCE_LABELS } from "./providers.js";
 import { findLineIndex, estimateWords } from "./lrc.js";
@@ -203,7 +203,7 @@ export function createNowPlayingCard({ openOverlay, isOverlayOpen, onState, togg
 			if (l.synced && line.time != null && !line.gap) {
 				el.addEventListener("click", (e) => {
 					e.stopPropagation();
-					seek(line.time - settings.get("offset") + 20);
+					seek(line.time - effectiveOffset(state.uri) + 20);
 					setTimeout(kick, 60);
 				});
 				el.title = "Jump here";
@@ -248,7 +248,7 @@ export function createNowPlayingCard({ openOverlay, isOverlayOpen, onState, togg
 		const playing = isPlaying();
 		if (playing !== state.playing) card.classList.toggle("is-playing", (state.playing = playing));
 		if (!state.visible || document.hidden || !card.isConnected || isOverlayOpen() || !state.lyrics?.synced) return;
-		const pos = getPosition() + settings.get("offset");
+		const pos = getPosition() + effectiveOffset(state.uri);
 		const ls = state.lyrics.lines;
 		const idx = findLineIndex(ls, pos);
 		if (idx !== state.active) activate(idx);

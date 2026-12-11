@@ -1,8 +1,8 @@
-// Aurora Lyrics v2.6.0 — full-screen animated lyrics for Spicetify
+// Aurora Lyrics v2.7.0 — full-screen animated lyrics for Spicetify
 // Built from src/ by build.mjs — edit the sources, not this file.
 // NAME: Aurora Lyrics
-// AUTHOR: yamac
-// DESCRIPTION: Full-screen animated, synced lyrics overlay for Spotify (Spicetify extension).
+// AUTHOR: mauselol
+// DESCRIPTION: Full-screen animated, synced lyrics overlay for Spotify (Spicetify extension). Fork by mauselol with queue play/reorder and always-visible volume slider.
 
 (function fullscreenAnimatedLyrics() {
 "use strict";
@@ -440,6 +440,80 @@ function translateLyrics(lyrics, target, { signal } = {}) {
 
 
 const SETTINGS_KEY = `${EXT_ID}:settings`;
+
+// Per-track lyric offsets (fork): [ ] nudges are remembered per song URI and
+// override the global "offset" setting for that track only. The global setting
+// remains the default for songs without their own offset.
+const OFFSETS_KEY = `${EXT_ID}:offsets`;
+const OFFSET_LIMIT = 200;
+const OFFSET_MIN = -5000;
+const OFFSET_MAX = 5000;
+let trackOffsetsCache = null;
+
+function clampOffset(ms) {
+	const n = Math.round(Number(ms));
+	return Number.isFinite(n) ? clamp(n, OFFSET_MIN, OFFSET_MAX) : 0;
+}
+
+/** The offset that applies to a track: its own stored offset, else the global setting. */
+function resolveOffset(globalMs, trackMs) {
+	return trackMs == null ? clampOffset(globalMs) : clampOffset(trackMs);
+}
+
+function loadTrackOffsets() {
+	if (trackOffsetsCache) return trackOffsetsCache;
+	const raw = store.getJSON(OFFSETS_KEY, {});
+	trackOffsetsCache = {};
+	if (raw && typeof raw === "object") {
+		for (const [uri, ms] of Object.entries(raw)) {
+			if (uri && Number.isFinite(Number(ms))) trackOffsetsCache[uri] = clampOffset(ms);
+		}
+	}
+	return trackOffsetsCache;
+}
+
+function saveTrackOffsets() {
+	store.setJSON(OFFSETS_KEY, trackOffsetsCache);
+}
+
+/** This track's own offset in ms, or null when it has none. */
+function trackOffset(uri) {
+	if (!uri) return null;
+	const v = loadTrackOffsets()[uri];
+	return v == null ? null : v;
+}
+
+/** Offset in effect for a track URI right now (per-track wins over global). */
+function effectiveOffset(uri) {
+	return resolveOffset(settings.get("offset"), trackOffset(uri));
+}
+
+/** Store (or replace) a track's own offset. Returns the stored value. */
+function setTrackOffset(uri, ms) {
+	if (!uri) return null;
+	const map = loadTrackOffsets();
+	delete map[uri];
+	map[uri] = clampOffset(ms);
+	const keys = Object.keys(map);
+	while (keys.length > OFFSET_LIMIT) delete map[keys.shift()];
+	saveTrackOffsets();
+	return map[uri];
+}
+
+/** Forget a track's own offset (it falls back to the global setting). */
+function clearTrackOffset(uri) {
+	if (!uri) return;
+	const map = loadTrackOffsets();
+	if (uri in map) {
+		delete map[uri];
+		saveTrackOffsets();
+	}
+}
+
+/** Nudge a track's effective offset by delta, stored as its own offset. */
+function nudgeTrackOffset(uri, delta) {
+	return setTrackOffset(uri, effectiveOffset(uri) + delta);
+}
 
 /**
  * Font stacks. "web" fonts are loaded from Google Fonts on demand (only when selected);
@@ -7313,14 +7387,22 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 
 		// Lyrics info: source chip (opens the source picker) + timing offset.
 		const source = h("button", { class: "aur-source", title: "Lyrics source: choose, reload, import", onclick: () => panel.toggle("track") }, "—");
-		const offsetOut = h("button", { class: "aur-offset", title: "Lyric offset (+ = earlier). Click to reset.", onclick: () => settings.set("offset", 0) });
+		const offsetOut = h("button", {
+			class: "aur-offset",
+			title: "Lyric offset for this track (+ = earlier). [ / ] nudge it; click to clear this track's offset.",
+			onclick: () => {
+				clearTrackOffset(state.track?.uri || getCurrentTrack()?.uri);
+				applySettings("offset", null, settings.all());
+				toast("Track offset cleared");
+			},
+		});
 		const trBtn = iconBtn("Translate lyrics (T)", ICONS.translate(), () => settings.set("translate", !settings.get("translate")), "aur-icon-btn aur-toggle aur-tr-btn");
 		const offsetGroup = h(
 			"div",
 			{ class: "aur-offset-group", role: "group", "aria-label": "Lyric offset" },
-			iconBtn("Lyrics later by 100 ms ( [ )", ICONS.minus(), () => nudgeOffset(-100), "aur-mini-btn"),
+			iconBtn("Lyrics later by 100 ms for this track ( [ )", ICONS.minus(), () => nudgeOffset(-100), "aur-mini-btn"),
 			offsetOut,
-			iconBtn("Lyrics earlier by 100 ms ( ] )", ICONS.plus(), () => nudgeOffset(100), "aur-mini-btn"),
+			iconBtn("Lyrics earlier by 100 ms for this track ( ] )", ICONS.plus(), () => nudgeOffset(100), "aur-mini-btn"),
 		);
 
 		// Actions: like, volume, settings, fullscreen, close.
@@ -7516,7 +7598,7 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 			onLine: () => state.open && isPlaying() && !document.hidden && state.track && addLine(statsObj(), state.track.uri),
 			onSeek: (t) => {
 				// Seek so that the *effective* (offset-adjusted) position lands on the line.
-				seek(t - settings.get("offset") + 20);
+				seek(t - effectiveOffset(state.track?.uri) + 20);
 				setTimeout(kick, 60);
 			},
 		});
@@ -7645,8 +7727,9 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 		view.setOptions({ lineProgress: LINE_PROGRESS_LOOKS.has(all.themeFx), layout, lineAnim: all.animation, wordSync: all.wordSync, autoScroll: all.unsyncedAutoScroll, reduced, wordAnim: all.wordAnim, showBg: all.showBgVocals });
 		sizeBackground();
 
-		ui.offsetOut.textContent = `${all.offset > 0 ? "+" : ""}${all.offset} ms`;
-		ui.offsetOut.classList.toggle("is-zero", all.offset === 0);
+		const effOffset = effectiveOffset(state.track?.uri);
+		ui.offsetOut.textContent = `${effOffset > 0 ? "+" : ""}${effOffset} ms`;
+		ui.offsetOut.classList.toggle("is-zero", effOffset === 0);
 
 		if (key === "view") {
 			// Cross-fade into the new layout instead of jumping.
@@ -7674,9 +7757,14 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 	reducedQuery?.addEventListener?.("change", () => applySettings("reducedMotion", null, settings.all()));
 
 	function nudgeOffset(delta) {
-		const next = clamp(settings.get("offset") + delta, -5000, 5000);
-		settings.set("offset", next);
-		toast(next === 0 ? "Offset reset" : `Lyrics ${Math.abs(next)} ms ${next > 0 ? "earlier" : "later"}`);
+		const uri = state.track?.uri || getCurrentTrack()?.uri;
+		if (!uri) {
+			settings.set("offset", clamp(settings.get("offset") + delta, -5000, 5000));
+			return;
+		}
+		const next = nudgeTrackOffset(uri, delta);
+		applySettings("offset", null, settings.all());
+		toast(next === 0 ? "Offset reset (this track)" : `Lyrics ${Math.abs(next)} ms ${next > 0 ? "earlier" : "later"} (this track)`);
 	}
 
 	// ---------------------------------------------------------------------------
@@ -8307,7 +8395,7 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 		state.timer = 0;
 		if (!state.open) return;
 		const pos = smoothPosition();
-		ui.view.update(pos + settings.get("offset"), state.track?.duration || getDuration());
+		ui.view.update(pos + effectiveOffset(state.track?.uri), state.track?.duration || getDuration());
 		updateBeats(pos);
 		statsTick();
 		renderProgress();
@@ -8843,7 +8931,7 @@ function createNowPlayingCard({ openOverlay, isOverlayOpen, onState, toggleMini 
 			if (l.synced && line.time != null && !line.gap) {
 				el.addEventListener("click", (e) => {
 					e.stopPropagation();
-					seek(line.time - settings.get("offset") + 20);
+					seek(line.time - effectiveOffset(state.uri) + 20);
 					setTimeout(kick, 60);
 				});
 				el.title = "Jump here";
@@ -8888,7 +8976,7 @@ function createNowPlayingCard({ openOverlay, isOverlayOpen, onState, toggleMini 
 		const playing = isPlaying();
 		if (playing !== state.playing) card.classList.toggle("is-playing", (state.playing = playing));
 		if (!state.visible || document.hidden || !card.isConnected || isOverlayOpen() || !state.lyrics?.synced) return;
-		const pos = getPosition() + settings.get("offset");
+		const pos = getPosition() + effectiveOffset(state.uri);
 		const ls = state.lyrics.lines;
 		const idx = findLineIndex(ls, pos);
 		if (idx !== state.active) activate(idx);
@@ -9223,7 +9311,7 @@ function createMiniLyrics({ openOverlay, isOverlayOpen }) {
 	function tick() {
 		stop();
 		if (el.hidden || !state.lyrics?.synced) return;
-		const pos = getPosition() + settings.get("offset");
+		const pos = getPosition() + effectiveOffset(state.uri);
 		const idx = findLineIndex(state.lyrics.lines, pos);
 		if (idx !== state.active) activate(idx);
 		if (state.words) updateWords(pos + MINI_LEAD_MS);

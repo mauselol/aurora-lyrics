@@ -7,7 +7,7 @@
 // second search for the same song.
 
 import { h, clamp, setText, albumColors } from "./util.js";
-import { settings } from "./settings.js";
+import { settings, effectiveOffset } from "./settings.js";
 import { getCurrentTrack, getNextTrack, getPosition, getDuration, isPlaying } from "./player.js";
 import { findLineIndex } from "./lrc.js";
 import { ICONS } from "./icons.js";
@@ -253,7 +253,7 @@ export function createMiniLyrics({ openOverlay, isOverlayOpen }) {
 	function tick() {
 		stop();
 		if (el.hidden || !state.lyrics?.synced) return;
-		const pos = getPosition() + settings.get("offset");
+		const pos = getPosition() + effectiveOffset(state.uri);
 		const idx = findLineIndex(state.lyrics.lines, pos);
 		if (idx !== state.active) activate(idx);
 		if (state.words) updateWords(pos + MINI_LEAD_MS);

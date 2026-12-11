@@ -9,6 +9,80 @@ import { TRANSLATE_LANGS } from "./translate.js";
 
 const SETTINGS_KEY = `${EXT_ID}:settings`;
 
+// Per-track lyric offsets (fork): [ ] nudges are remembered per song URI and
+// override the global "offset" setting for that track only. The global setting
+// remains the default for songs without their own offset.
+const OFFSETS_KEY = `${EXT_ID}:offsets`;
+const OFFSET_LIMIT = 200;
+const OFFSET_MIN = -5000;
+const OFFSET_MAX = 5000;
+let trackOffsetsCache = null;
+
+export function clampOffset(ms) {
+	const n = Math.round(Number(ms));
+	return Number.isFinite(n) ? clamp(n, OFFSET_MIN, OFFSET_MAX) : 0;
+}
+
+/** The offset that applies to a track: its own stored offset, else the global setting. */
+export function resolveOffset(globalMs, trackMs) {
+	return trackMs == null ? clampOffset(globalMs) : clampOffset(trackMs);
+}
+
+function loadTrackOffsets() {
+	if (trackOffsetsCache) return trackOffsetsCache;
+	const raw = store.getJSON(OFFSETS_KEY, {});
+	trackOffsetsCache = {};
+	if (raw && typeof raw === "object") {
+		for (const [uri, ms] of Object.entries(raw)) {
+			if (uri && Number.isFinite(Number(ms))) trackOffsetsCache[uri] = clampOffset(ms);
+		}
+	}
+	return trackOffsetsCache;
+}
+
+function saveTrackOffsets() {
+	store.setJSON(OFFSETS_KEY, trackOffsetsCache);
+}
+
+/** This track's own offset in ms, or null when it has none. */
+export function trackOffset(uri) {
+	if (!uri) return null;
+	const v = loadTrackOffsets()[uri];
+	return v == null ? null : v;
+}
+
+/** Offset in effect for a track URI right now (per-track wins over global). */
+export function effectiveOffset(uri) {
+	return resolveOffset(settings.get("offset"), trackOffset(uri));
+}
+
+/** Store (or replace) a track's own offset. Returns the stored value. */
+export function setTrackOffset(uri, ms) {
+	if (!uri) return null;
+	const map = loadTrackOffsets();
+	delete map[uri];
+	map[uri] = clampOffset(ms);
+	const keys = Object.keys(map);
+	while (keys.length > OFFSET_LIMIT) delete map[keys.shift()];
+	saveTrackOffsets();
+	return map[uri];
+}
+
+/** Forget a track's own offset (it falls back to the global setting). */
+export function clearTrackOffset(uri) {
+	if (!uri) return;
+	const map = loadTrackOffsets();
+	if (uri in map) {
+		delete map[uri];
+		saveTrackOffsets();
+	}
+}
+
+/** Nudge a track's effective offset by delta, stored as its own offset. */
+export function nudgeTrackOffset(uri, delta) {
+	return setTrackOffset(uri, effectiveOffset(uri) + delta);
+}
+
 /**
  * Font stacks. "web" fonts are loaded from Google Fonts on demand (only when selected);
  * every stack falls back to local fonts if the request is blocked.

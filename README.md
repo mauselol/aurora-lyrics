@@ -252,7 +252,7 @@ The sources are ES modules so the tests can import them directly. The build stri
 - **Why not CosmosAsync.** On Spotify 1.3.x, Spicetify 2.45.1 sends every `CosmosAsync` request to Spotify's native resolver, which throws "Resolver not found" for non-Spotify hosts and drops custom headers. The extension uses `fetch()` directly where CORS allows it, and Spicetify's CORS proxy (`cors-proxy.spicetify.app`, or your `spicetify:corsProxyTemplate`) for NetEase and the Musixmatch mobile API.
 - **Unofficial APIs.** Musixmatch, NetEase, Paxsenix, LyricsPlus and Unison are used the way community lyrics apps use them. Any of them can change, rate-limit, or disappear. Rate-limited sources are skipped for a while (a busy Apple Music source only for the few seconds it asks).
 - **Musixmatch needs a token**, and Musixmatch captcha-limits token requests per IP. The CORS proxy is shared by all Spicetify users, so tokens sometimes can't be obtained; Musixmatch is then skipped for 15 minutes. If you use lyrics-plus, its saved token is reused.
-- **The offset is global, not per track.** For a single track, import lyrics with an `[offset:]` tag.
+- **Per-track offset (fork):** the `[` / `]` keys (and the dock −/+ buttons) remember the offset per song, in the fullscreen view, the Now Playing card and mini lyrics alike. The Sync slider in settings is the global default for songs without their own offset; clicking the offset readout in the dock clears the current track's own offset.
 - **Unsynced auto-scroll is an estimate** based on track progress.
 - **Document Picture-in-Picture** (mini lyrics pop-out) depends on the Spotify build's Chromium shell.
 - Imported lyrics and the cache live in LocalStorage: per machine, not synced.
