@@ -92,6 +92,61 @@ export function getNextTrack() {
 	return null;
 }
 
+/**
+ * A queue entry → the { uri, uid } descriptor Spotify's queue matching
+ * (Player.origin.reorderQueue) compares queue items by.
+ */
+export function queueDescriptor(raw) {
+	const item = raw?.contextTrack || raw;
+	if (!item?.uri) return null;
+	return { uri: item.uri, uid: item.uid ?? null };
+}
+
+/** Play a specific up-next item in place (native skip-to keeps the queue/context). */
+export async function playQueueItem(raw) {
+	const S = globalThis.Spicetify;
+	const item = raw?.contextTrack || raw;
+	if (!item?.uri) return false;
+	try {
+		if (typeof S?.Player?.origin?.skipTo === "function") {
+			await S.Player.origin.skipTo(item);
+			return true;
+		}
+	} catch (e) {
+		console.warn("[aurora-lyrics] skipTo failed, falling back to playUri", e);
+	}
+	try {
+		await S?.Player?.playUri?.(item.uri);
+		return true;
+	} catch (e) {
+		console.warn("[aurora-lyrics] playUri failed", e);
+		return false;
+	}
+}
+
+/** Move an up-next item before/after another one (native queue reorder). */
+export async function moveQueueItem(movedRaw, anchorRaw, position) {
+	const moved = queueDescriptor(movedRaw);
+	const anchorItem = queueDescriptor(anchorRaw);
+	if (!moved || !anchorItem) return false;
+	if (moved.uri === anchorItem.uri && (moved.uid ?? null) === (anchorItem.uid ?? null)) return false;
+	const anchor = position === "before" ? { before: anchorItem } : { after: anchorItem };
+	const origin = globalThis.Spicetify?.Player?.origin;
+	try {
+		if (typeof origin?.reorderQueue === "function") {
+			await origin.reorderQueue([moved], anchor);
+			return true;
+		}
+		if (typeof origin?._queue?.reorderQueue === "function") {
+			await origin._queue.reorderQueue([moved], anchor);
+			return true;
+		}
+	} catch (e) {
+		console.warn("[aurora-lyrics] reorderQueue failed", e);
+	}
+	return false;
+}
+
 /** Open a Spotify page ("spotify:album:ID" / "spotify:artist:ID") in the main view. */
 export function openUri(uri) {
 	const m = /^spotify:(album|artist|show|playlist):([A-Za-z0-9]+)$/.exec(uri || "");

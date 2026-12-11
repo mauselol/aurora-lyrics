@@ -3,7 +3,7 @@
 
 import { h, clamp, nextFrame, setText, EXT_ID, albumColors } from "./util.js";
 import { settings, FONTS, PROVIDER_INFO, THEMES } from "./settings.js";
-import { getCurrentTrack, getNextTrack, describeQueueItem, openUri, getPosition, getDuration, isPlaying, seek, playerCommand, playerState, setVolume } from "./player.js";
+import { getCurrentTrack, getNextTrack, describeQueueItem, playQueueItem, moveQueueItem, openUri, getPosition, getDuration, isPlaying, seek, playerCommand, playerState, setVolume } from "./player.js";
 import { resolveLyrics, lyricsQuality, SOURCE_LABELS } from "./providers.js";
 import { lyricsCache, localLyrics } from "./cache.js";
 import { toLRC, estimateWords } from "./lrc.js";
@@ -1295,7 +1295,8 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 	}
 
 	// ---------------------------------------------------------------------------
-	// Queue popover: what plays next; tracks you queued can be removed.
+	// Queue popover: click a row to play it, drag rows to reorder what plays
+	// next; tracks you queued can be removed.
 	// ---------------------------------------------------------------------------
 	function closeQueue() {
 		if (!ui || ui.queuePop.hidden) return;
@@ -1317,9 +1318,13 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 	function renderQueue() {
 		const S = globalThis.Spicetify;
 		const rows = [];
+		const raws = [];
+		let dragFrom = -1;
 		for (const raw of S?.Queue?.nextTracks || []) {
 			const t = describeQueueItem(raw);
 			if (!t) continue;
+			raws.push(raw);
+			const idx = raws.length - 1;
 			// Only tracks you queued can be removed; the rest come from the playlist / album.
 			const remove =
 				raw.provider === "queue" && typeof S.removeFromQueue === "function"
@@ -1328,17 +1333,73 @@ export function createOverlay({ onOpenChange, onLyrics } = {}) {
 							title: "Remove from queue",
 							"aria-label": `Remove ${t.title} from queue`,
 							html: ICONS.close(),
-							onclick: async () => {
+							onclick: async (e) => {
+								e.stopPropagation();
 								try {
 									await S.removeFromQueue([raw.contextTrack]);
-								} catch (e) {
-									console.warn("[aurora-lyrics] removeFromQueue failed", e);
+								} catch (err) {
+									console.warn("[aurora-lyrics] removeFromQueue failed", err);
 								}
 								setTimeout(renderQueue, 250); // Spicetify.Queue updates a moment later
 							},
 						})
 					: null;
-			rows.push(h("div", { class: "aur-queue-row" }, h("img", { class: "aur-queue-art", alt: "", decoding: "async", src: t.image }), h("div", { class: "aur-queue-text" }, h("div", { class: "aur-tabs-song" }, t.title), h("div", { class: "aur-queue-artist" }, t.artist)), remove));
+			const dropAfter = (row, clientY) => {
+				const rect = row.getBoundingClientRect();
+				return clientY > rect.top + rect.height / 2;
+			};
+			const row = h(
+				"div",
+				{
+					class: "aur-queue-row",
+					title: "Click to play · drag to reorder",
+					draggable: true,
+					onclick: async () => {
+						if (await playQueueItem(raw)) closeQueue();
+					},
+					ondragstart: (e) => {
+						dragFrom = idx;
+						if (e.dataTransfer) {
+							e.dataTransfer.effectAllowed = "move";
+							try {
+								e.dataTransfer.setData("text/plain", String(idx));
+							} catch {}
+						}
+						row.classList.add("is-dragging");
+					},
+					ondragend: () => {
+						dragFrom = -1;
+						row.classList.remove("is-dragging");
+						ui.queuePop.querySelectorAll(".aur-queue-row").forEach((r) => r.classList.remove("drop-before", "drop-after"));
+					},
+					ondragover: (e) => {
+						if (dragFrom < 0 || dragFrom === idx) return;
+						e.preventDefault();
+						if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+						const after = dropAfter(row, e.clientY);
+						row.classList.toggle("drop-after", after);
+						row.classList.toggle("drop-before", !after);
+					},
+					ondragleave: () => row.classList.remove("drop-before", "drop-after"),
+					ondrop: async (e) => {
+						e.preventDefault();
+						const after = dropAfter(row, e.clientY);
+						row.classList.remove("drop-before", "drop-after");
+						const from = dragFrom;
+						dragFrom = -1;
+						if (from < 0 || from === idx) return;
+						if (await moveQueueItem(raws[from], raw, after ? "after" : "before")) {
+							setTimeout(renderQueue, 250); // Spicetify.Queue updates a moment later
+							setTimeout(renderQueue, 700);
+						}
+					},
+				},
+				h("span", { class: "aur-queue-grip", html: ICONS.grip(), "aria-hidden": "true" }),
+				h("img", { class: "aur-queue-art", alt: "", decoding: "async", src: t.image }),
+				h("div", { class: "aur-queue-text" }, h("div", { class: "aur-tabs-song" }, t.title), h("div", { class: "aur-queue-artist" }, t.artist)),
+				remove,
+			);
+			rows.push(row);
 			if (rows.length >= 30) break;
 		}
 		const head = h("div", { class: "aur-tabs-head" }, h("span", { class: "aur-tabs-logo", html: ICONS.queue() }), h("div", null, h("div", { class: "aur-tabs-kicker" }, "Queue"), h("div", { class: "aur-tabs-song" }, "Up next")));
