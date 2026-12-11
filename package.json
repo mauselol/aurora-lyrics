@@ -1,8 +1,8 @@
 {
 	"name": "aurora-lyrics",
-	"version": "2.6.0",
-	"description": "Full-screen animated, synced lyrics overlay for Spotify (Spicetify extension).",
-	"author": "yamac",
+	"version": "2.7.0",
+	"description": "Full-screen animated, synced lyrics overlay for Spotify (Spicetify extension). Fork by mauselol with queue play/reorder and always-visible volume slider.",
+	"author": "mauselol",
 	"license": "MIT",
 	"private": true,
 	"type": "module",

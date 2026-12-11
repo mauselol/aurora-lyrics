@@ -6,6 +6,8 @@
 
 A [Spicetify](https://spicetify.app) extension for Spotify Desktop.
 
+> **Fork notice:** This is a fork of [J1stDev/aurora-lyrics](https://github.com/J1stDev/aurora-lyrics) by J1stDev, used under the MIT License (Copyright © 2026 J1stDev — see `LICENSE`). Additions by [mauselol](https://github.com/mauselol): click-to-play and drag-to-reorder in the fullscreen queue popover, and an always-visible volume slider in the fullscreen dock that drags smoothly (fixed width, frame-coalesced volume changes).
+
 ![Aurora Lyrics](docs/preview.png)
 
 ## Why you'll like it

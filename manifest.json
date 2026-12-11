@@ -1,11 +1,14 @@
 [
 	{
 		"name": "Aurora Lyrics",
-		"description": "Beautiful full-screen synced lyrics that light up word by word (karaoke style) from Apple Music, Musixmatch, NetEase, Spotify and LRCLIB. 7 layouts, 12 themes, 10 motions and 11 word animations, translation, mini floating lyrics, shareable lyric images, Songsterr guitar tabs and a live lyrics card in the Now Playing panel.",
+		"description": "Beautiful full-screen synced lyrics that light up word by word (karaoke style) from Apple Music, Musixmatch, NetEase, Spotify and LRCLIB. 7 layouts, 12 themes, 10 motions and 11 word animations, translation, mini floating lyrics, shareable lyric images, Songsterr guitar tabs and a live lyrics card in the Now Playing panel. Fork by mauselol adds queue click-to-play, drag-to-reorder in the fullscreen queue, and an always-visible smooth volume slider.",
 		"preview": "docs/preview.png",
 		"main": "dist/aurora-lyrics.js",
 		"readme": "README.md",
-		"authors": [{ "name": "J1stDev", "url": "https://github.com/J1stDev" }],
-		"tags": ["lyrics", "synced lyrics", "karaoke", "fullscreen", "word-sync", "translation", "apple music", "musixmatch", "themes", "mini player"]
+		"authors": [
+			{ "name": "mauselol", "url": "https://github.com/mauselol" },
+			{ "name": "J1stDev", "url": "https://github.com/J1stDev" }
+		],
+		"tags": ["lyrics", "synced lyrics", "karaoke", "fullscreen", "word-sync", "translation", "apple music", "musixmatch", "themes", "mini player", "queue"]
 	}
 ]
