@@ -56,6 +56,8 @@ export async function getText(url, { signal, headers, timeout = 9000 } = {}) {
 async function spotifyPlayerRequest(path, { method = "GET", body = null } = {}) {
 	const url = `https://api.spotify.com/v1/me/player${path}`;
 	const headers = spotifyAuthHeaders();
+	let json = null;
+	let fetchOk = false;
 	if (headers) {
 		try {
 			const res = await fetchWithTimeout(
@@ -63,18 +65,27 @@ async function spotifyPlayerRequest(path, { method = "GET", body = null } = {}) 
 				{ method, headers: { ...headers, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined },
 				9000,
 			);
-			if (res.ok) return { ok: true, status: res.status, json: res.status === 204 ? null : await res.json().catch(() => null) };
+			if (res.ok) {
+				fetchOk = true;
+				json = res.status === 204 ? null : await res.json().catch(() => null);
+			}
 		} catch {
 			/* fall through to CosmosAsync */
 		}
 	}
-	const cosmos = globalThis.Spicetify?.CosmosAsync;
-	const fn = cosmos?.[method.toLowerCase()];
-	if (typeof fn !== "function") throw new Error(`no transport for ${method} ${path}`);
-	const json = await fn.call(cosmos, url, body ?? undefined);
+	if (!fetchOk) {
+		const cosmos = globalThis.Spicetify?.CosmosAsync;
+		const fn = cosmos?.[method.toLowerCase()];
+		if (typeof fn !== "function") throw new Error(`no transport for ${method} ${path}`);
+		try {
+			json = await withTimeout(fn.call(cosmos, url, body ?? undefined), 10000, "CosmosAsync timeout");
+		} catch (e) {
+			throw new Error(`${method} ${path} failed: ${e?.message || e}`);
+		}
+	}
 	// The CosmosAsync proxy resolves HTTP errors as { code: 404, ... } instead of throwing.
 	if (json && typeof json.code === "number" && json.code >= 400) throw new Error(`${method} ${path} failed (${json.code})`);
-	return { ok: true, status: 200, json };
+	return { ok: true, json };
 }
 
 /** Normalize a Web API devices array to [{ id, name, type, isActive, volume }]. */

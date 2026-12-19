@@ -17,6 +17,7 @@ const OFFSET_LIMIT = 200;
 const OFFSET_MIN = -5000;
 const OFFSET_MAX = 5000;
 let trackOffsetsCache = null;
+let trackOffsetsCacheLoaded = false;
 
 export function clampOffset(ms) {
 	const n = Math.round(Number(ms));
@@ -29,7 +30,7 @@ export function resolveOffset(globalMs, trackMs) {
 }
 
 function loadTrackOffsets() {
-	if (trackOffsetsCache) return trackOffsetsCache;
+	if (trackOffsetsCacheLoaded) return trackOffsetsCache;
 	const raw = store.getJSON(OFFSETS_KEY, {});
 	trackOffsetsCache = {};
 	if (raw && typeof raw === "object") {
@@ -37,11 +38,17 @@ function loadTrackOffsets() {
 			if (uri && Number.isFinite(Number(ms))) trackOffsetsCache[uri] = clampOffset(ms);
 		}
 	}
+	trackOffsetsCacheLoaded = true;
 	return trackOffsetsCache;
 }
 
 function saveTrackOffsets() {
-	store.setJSON(OFFSETS_KEY, trackOffsetsCache);
+	const ok = store.setJSON(OFFSETS_KEY, trackOffsetsCache);
+	if (!ok) {
+		// Write failed (quota exceeded, storage blocked) — revert cache to match storage
+		trackOffsetsCacheLoaded = false;
+		loadTrackOffsets();
+	}
 }
 
 /** This track's own offset in ms, or null when it has none. */
@@ -56,7 +63,7 @@ export function effectiveOffset(uri) {
 	return resolveOffset(settings.get("offset"), trackOffset(uri));
 }
 
-/** Store (or replace) a track's own offset. Returns the stored value. */
+/** Store (or replace) a track's own offset. Returns the stored value, or null on failure. */
 export function setTrackOffset(uri, ms) {
 	if (!uri) return null;
 	const map = loadTrackOffsets();
@@ -65,7 +72,7 @@ export function setTrackOffset(uri, ms) {
 	const keys = Object.keys(map);
 	while (keys.length > OFFSET_LIMIT) delete map[keys.shift()];
 	saveTrackOffsets();
-	return map[uri];
+	return trackOffsetsCacheLoaded ? map[uri] : null;
 }
 
 /** Forget a track's own offset (it falls back to the global setting). */
@@ -382,21 +389,25 @@ let current = load();
 
 function load() {
 	const saved = store.getJSON(SETTINGS_KEY, {}) || {};
-	if (typeof saved.glow === "boolean") saved.glow = saved.glow ? "soft" : "off"; // v1 toggle
+	// v1 toggle migration: create a copy to avoid mutating the stored object
+	const savedCopy = { ...saved };
+	if (typeof savedCopy.glow === "boolean") savedCopy.glow = savedCopy.glow ? "soft" : "off"; // v1 toggle
 	const out = {};
-	for (const entry of SCHEMA) out[entry.key] = entry.key in saved ? validate(entry, saved[entry.key]) : entry.default;
+	for (const entry of SCHEMA) out[entry.key] = entry.key in savedCopy ? validate(entry, savedCopy[entry.key]) : entry.default;
 	// Migrate v1 source toggles into the provider list.
-	if (!("providers" in saved)) {
+	if (!("providers" in savedCopy)) {
 		out.providers = validateProviders(null).map((p) =>
-			(p.id === "spotify" && saved.useSpotify === false) || (p.id === "lrclib" && saved.onlineFetch === false) ? { ...p, on: false } : p,
+			(p.id === "spotify" && savedCopy.useSpotify === false) || (p.id === "lrclib" && savedCopy.onlineFetch === false) ? { ...p, on: false } : p,
 		);
 	}
-	for (const [k, d] of Object.entries(EXTRA_DEFAULTS)) out[k] = typeof saved[k] === typeof d ? saved[k] : d;
+	for (const [k, d] of Object.entries(EXTRA_DEFAULTS)) out[k] = typeof savedCopy[k] === typeof d ? savedCopy[k] : d;
 	if (out.themeFx !== "none" && !THEMES.some((t) => t.id === out.themeFx)) out.themeFx = "aurora";
-	const mp = saved.miniPos;
+	const mp = savedCopy.miniPos;
 	out.miniPos = mp && Number.isFinite(mp.x) && Number.isFinite(mp.y) ? { x: clamp(mp.x, 0, 1), y: clamp(mp.y, 0, 1) } : null;
-	out.customLook = saved.customLook && typeof saved.customLook === "object" ? pickLook(saved.customLook) : null;
-	if (out.customLook && typeof saved.customLook.themeFx === "string") out.customLook.themeFx = saved.customLook.themeFx;
+	// customLook migration: safely handle null/non-object
+	const customLook = savedCopy.customLook && typeof savedCopy.customLook === "object" ? pickLook(savedCopy.customLook) : null;
+	out.customLook = customLook;
+	if (customLook && typeof savedCopy.customLook.themeFx === "string") customLook.themeFx = savedCopy.customLook.themeFx;
 	return out;
 }
 

@@ -223,7 +223,7 @@ export function playerState() {
 		heart: !!read("getHeart", false),
 		volume: Number(read("getVolume", 1)),
 		mute: !!read("getMute", false),
-		speed: getPlaybackSpeed(),
+		speed: getPlaybackSpeed() ?? 1,
 	};
 }
 
@@ -248,7 +248,7 @@ export function getPlaybackSpeed() {
 
 /** Next speed in the cycle after the current one (wraps 3x -> 0.5x). */
 export function nextPlaybackSpeed(current) {
-	const v = Number(current);
+	const v = current == null ? 1 : Number(current);
 	if (!Number.isFinite(v)) return 1.25;
 	let idx = PLAYBACK_SPEEDS.findIndex((s) => Math.abs(s - v) < 0.01);
 	if (idx < 0) idx = PLAYBACK_SPEEDS.reduce((acc, s, i) => (s < v ? i : acc), 0);

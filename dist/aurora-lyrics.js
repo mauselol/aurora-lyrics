@@ -449,6 +449,7 @@ const OFFSET_LIMIT = 200;
 const OFFSET_MIN = -5000;
 const OFFSET_MAX = 5000;
 let trackOffsetsCache = null;
+let trackOffsetsCacheLoaded = false;
 
 function clampOffset(ms) {
 	const n = Math.round(Number(ms));
@@ -461,7 +462,7 @@ function resolveOffset(globalMs, trackMs) {
 }
 
 function loadTrackOffsets() {
-	if (trackOffsetsCache) return trackOffsetsCache;
+	if (trackOffsetsCacheLoaded) return trackOffsetsCache;
 	const raw = store.getJSON(OFFSETS_KEY, {});
 	trackOffsetsCache = {};
 	if (raw && typeof raw === "object") {
@@ -469,11 +470,17 @@ function loadTrackOffsets() {
 			if (uri && Number.isFinite(Number(ms))) trackOffsetsCache[uri] = clampOffset(ms);
 		}
 	}
+	trackOffsetsCacheLoaded = true;
 	return trackOffsetsCache;
 }
 
 function saveTrackOffsets() {
-	store.setJSON(OFFSETS_KEY, trackOffsetsCache);
+	const ok = store.setJSON(OFFSETS_KEY, trackOffsetsCache);
+	if (!ok) {
+		// Write failed (quota exceeded, storage blocked) — revert cache to match storage
+		trackOffsetsCacheLoaded = false;
+		loadTrackOffsets();
+	}
 }
 
 /** This track's own offset in ms, or null when it has none. */
@@ -488,7 +495,7 @@ function effectiveOffset(uri) {
 	return resolveOffset(settings.get("offset"), trackOffset(uri));
 }
 
-/** Store (or replace) a track's own offset. Returns the stored value. */
+/** Store (or replace) a track's own offset. Returns the stored value, or null on failure. */
 function setTrackOffset(uri, ms) {
 	if (!uri) return null;
 	const map = loadTrackOffsets();
@@ -497,7 +504,7 @@ function setTrackOffset(uri, ms) {
 	const keys = Object.keys(map);
 	while (keys.length > OFFSET_LIMIT) delete map[keys.shift()];
 	saveTrackOffsets();
-	return map[uri];
+	return trackOffsetsCacheLoaded ? map[uri] : null;
 }
 
 /** Forget a track's own offset (it falls back to the global setting). */
@@ -814,21 +821,25 @@ let current = load();
 
 function load() {
 	const saved = store.getJSON(SETTINGS_KEY, {}) || {};
-	if (typeof saved.glow === "boolean") saved.glow = saved.glow ? "soft" : "off"; // v1 toggle
+	// v1 toggle migration: create a copy to avoid mutating the stored object
+	const savedCopy = { ...saved };
+	if (typeof savedCopy.glow === "boolean") savedCopy.glow = savedCopy.glow ? "soft" : "off"; // v1 toggle
 	const out = {};
-	for (const entry of SCHEMA) out[entry.key] = entry.key in saved ? validate(entry, saved[entry.key]) : entry.default;
+	for (const entry of SCHEMA) out[entry.key] = entry.key in savedCopy ? validate(entry, savedCopy[entry.key]) : entry.default;
 	// Migrate v1 source toggles into the provider list.
-	if (!("providers" in saved)) {
+	if (!("providers" in savedCopy)) {
 		out.providers = validateProviders(null).map((p) =>
-			(p.id === "spotify" && saved.useSpotify === false) || (p.id === "lrclib" && saved.onlineFetch === false) ? { ...p, on: false } : p,
+			(p.id === "spotify" && savedCopy.useSpotify === false) || (p.id === "lrclib" && savedCopy.onlineFetch === false) ? { ...p, on: false } : p,
 		);
 	}
-	for (const [k, d] of Object.entries(EXTRA_DEFAULTS)) out[k] = typeof saved[k] === typeof d ? saved[k] : d;
+	for (const [k, d] of Object.entries(EXTRA_DEFAULTS)) out[k] = typeof savedCopy[k] === typeof d ? savedCopy[k] : d;
 	if (out.themeFx !== "none" && !THEMES.some((t) => t.id === out.themeFx)) out.themeFx = "aurora";
-	const mp = saved.miniPos;
+	const mp = savedCopy.miniPos;
 	out.miniPos = mp && Number.isFinite(mp.x) && Number.isFinite(mp.y) ? { x: clamp(mp.x, 0, 1), y: clamp(mp.y, 0, 1) } : null;
-	out.customLook = saved.customLook && typeof saved.customLook === "object" ? pickLook(saved.customLook) : null;
-	if (out.customLook && typeof saved.customLook.themeFx === "string") out.customLook.themeFx = saved.customLook.themeFx;
+	// customLook migration: safely handle null/non-object
+	const customLook = savedCopy.customLook && typeof savedCopy.customLook === "object" ? pickLook(savedCopy.customLook) : null;
+	out.customLook = customLook;
+	if (customLook && typeof savedCopy.customLook.themeFx === "string") customLook.themeFx = savedCopy.customLook.themeFx;
 	return out;
 }
 
@@ -2151,7 +2162,7 @@ function playerState() {
 		heart: !!read("getHeart", false),
 		volume: Number(read("getVolume", 1)),
 		mute: !!read("getMute", false),
-		speed: getPlaybackSpeed(),
+		speed: getPlaybackSpeed() ?? 1,
 	};
 }
 
@@ -2176,7 +2187,7 @@ function getPlaybackSpeed() {
 
 /** Next speed in the cycle after the current one (wraps 3x -> 0.5x). */
 function nextPlaybackSpeed(current) {
-	const v = Number(current);
+	const v = current == null ? 1 : Number(current);
 	if (!Number.isFinite(v)) return 1.25;
 	let idx = PLAYBACK_SPEEDS.findIndex((s) => Math.abs(s - v) < 0.01);
 	if (idx < 0) idx = PLAYBACK_SPEEDS.reduce((acc, s, i) => (s < v ? i : acc), 0);
@@ -4102,6 +4113,8 @@ async function getText(url, { signal, headers, timeout = 9000 } = {}) {
 async function spotifyPlayerRequest(path, { method = "GET", body = null } = {}) {
 	const url = `https://api.spotify.com/v1/me/player${path}`;
 	const headers = spotifyAuthHeaders();
+	let json = null;
+	let fetchOk = false;
 	if (headers) {
 		try {
 			const res = await fetchWithTimeout(
@@ -4109,18 +4122,27 @@ async function spotifyPlayerRequest(path, { method = "GET", body = null } = {}) 
 				{ method, headers: { ...headers, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined },
 				9000,
 			);
-			if (res.ok) return { ok: true, status: res.status, json: res.status === 204 ? null : await res.json().catch(() => null) };
+			if (res.ok) {
+				fetchOk = true;
+				json = res.status === 204 ? null : await res.json().catch(() => null);
+			}
 		} catch {
 			/* fall through to CosmosAsync */
 		}
 	}
-	const cosmos = globalThis.Spicetify?.CosmosAsync;
-	const fn = cosmos?.[method.toLowerCase()];
-	if (typeof fn !== "function") throw new Error(`no transport for ${method} ${path}`);
-	const json = await fn.call(cosmos, url, body ?? undefined);
+	if (!fetchOk) {
+		const cosmos = globalThis.Spicetify?.CosmosAsync;
+		const fn = cosmos?.[method.toLowerCase()];
+		if (typeof fn !== "function") throw new Error(`no transport for ${method} ${path}`);
+		try {
+			json = await withTimeout(fn.call(cosmos, url, body ?? undefined), 10000, "CosmosAsync timeout");
+		} catch (e) {
+			throw new Error(`${method} ${path} failed: ${e?.message || e}`);
+		}
+	}
 	// The CosmosAsync proxy resolves HTTP errors as { code: 404, ... } instead of throwing.
 	if (json && typeof json.code === "number" && json.code >= 400) throw new Error(`${method} ${path} failed (${json.code})`);
-	return { ok: true, status: 200, json };
+	return { ok: true, json };
 }
 
 /** Normalize a Web API devices array to [{ id, name, type, isActive, volume }]. */
