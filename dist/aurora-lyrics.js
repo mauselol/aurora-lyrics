@@ -7558,7 +7558,7 @@ async function findTabs(track, { signal } = {}) {
 }
 
 // ---- overlay.js ------------------------------------------------------------
-// The overlay controller: builds the fullscreen UI once (lazily), owns the playback loop,
+// The overlay controller: builds the fullscreen / full screen UI once (lazily), owns the playback loop,
 // loads lyrics on track changes, and applies settings live.
 
 
