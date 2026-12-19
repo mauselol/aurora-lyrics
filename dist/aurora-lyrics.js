@@ -7733,8 +7733,12 @@ function createOverlay({ onOpenChange, onLyrics } = {}) {
 				"aria-label": "Playback speed",
 				onclick: act(async () => {
 					const next = nextPlaybackSpeed(getPlaybackSpeed() ?? state.speed ?? 1);
+					const ok = await setPlaybackSpeed(next);
+					if (!ok) {
+						toast("Speed change not available for this content", 2000);
+						return;
+					}
 					state.speed = next;
-					await setPlaybackSpeed(next);
 					speedBtn.textContent = `${next}×`;
 					speedBtn.title = `Playback speed: ${next}×`;
 					speedBtn.classList.toggle("is-on", next !== 1);
