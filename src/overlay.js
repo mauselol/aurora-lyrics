@@ -1,4 +1,4 @@
-// The overlay controller: builds the full-screen UI once (lazily), owns the playback loop,
+// The overlay controller: builds the fullscreen UI once (lazily), owns the playback loop,
 // loads lyrics on track changes, and applies settings live.
 
 import { h, clamp, nextFrame, setText, EXT_ID, albumColors } from "./util.js";

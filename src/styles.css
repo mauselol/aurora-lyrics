@@ -163,7 +163,7 @@ html.aur-covered body > :not(.aur-root, .aur-float) *::after { animation-play-st
 .aur-bg-grain {
 	position: absolute;
 	inset: 0;
-	opacity: 0.035; /* plain alpha, not a blend mode: blending made a full-screen pass every frame */
+	opacity: 0.035; /* plain alpha, not a blend mode: blending made a fullscreen pass every frame */
 	background-size: 180px 180px;
 	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 	pointer-events: none;
